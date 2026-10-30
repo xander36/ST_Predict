@@ -10,9 +10,11 @@
 # Output defaults to data/her2st, which is gitignored. Finished steps are
 # skipped, so the script can be re-run after an interruption.
 #
-# Decryption needs 7-Zip or bsdtar (the built-in tar on Windows and macOS).
+# Needs the curl R package, plus 7-Zip or bsdtar (the built-in tar on Windows
+# and macOS) for decryption.
 
 zenodo_url <- "https://zenodo.org/api/records/4751624/files"
+max_attempts <- 10
 
 # code.zip (~1 GB of analysis code) is deliberately left out.
 archives <- c(
@@ -61,15 +63,24 @@ download_archive <- function(name, md5, out_dir) {
     message(name, ": checksum mismatch, downloading again")
   }
 
+  # Zenodo drops long connections, so retry and resume from the partial file.
   part <- paste0(path, ".part")
-  message(name, ": downloading")
-  download.file(paste0(zenodo_url, "/", name, "/content"), part, mode = "wb", quiet = TRUE)
-  if (unname(tools::md5sum(part)) != md5) {
-    unlink(part)
-    stop(name, ": checksum mismatch after download")
+  url <- paste0(zenodo_url, "/", name, "/content")
+  for (attempt in seq_len(max_attempts)) {
+    message(name, ": downloading (attempt ", attempt, " of ", max_attempts, ")")
+    result <- curl::multi_download(url, part, resume = TRUE, progress = FALSE,
+                                   low_speed_limit = 1024, low_speed_time = 120)
+    if (isTRUE(result$success)) {
+      if (unname(tools::md5sum(part)) == md5) {
+        file.rename(part, path)
+        return(path)
+      }
+      message(name, ": checksum mismatch, restarting")
+      unlink(part)
+    }
+    Sys.sleep(30)
   }
-  file.rename(part, path)
-  path
+  stop(name, ": download failed after ", max_attempts, " attempts. Re-run to resume.")
 }
 
 extract_archive <- function(path, dest, extractor) {
@@ -98,7 +109,6 @@ out_dir <- if (length(args) >= 1) args[[1]] else file.path("data", "her2st")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 out_dir <- normalizePath(out_dir)
 
-options(timeout = 3600)
 extractor <- find_extractor()
 
 for (name in names(archives)) {
