@@ -16,14 +16,20 @@ patch_pixel_size = 30
 ###general idea###
 
 
-#cropping function helps datset generator
+#Cropping function helps datset generator by providing cropped image handlers
+#Takes as arguments an image file_path, a coordinate x y tuple, and square_radius to define cropping range
+#For example, using square_radius = 30 will result in a 60x60 pixel image
+crop_image <- function(file_path, coordinate, square_radius) {
+    
+    image_handle <- pil$Image$open(file_path) #doesn't actually load full image, just provides a handle
 
-    #takes in a coordinate, and an image file path
-
-        #image_pointer <- pil$Image$open("data/her2st/images/images/HE/A1.jpg")
-
-    #returns the cropped image
-
+    x = coordinate[1]
+    y = coordinate[2]
+  
+    crop_boundaries = c(x-square_radius, y-square_radius, x+square_radius, y+square_radius) #left, upper, right, lower
+    
+    return (image_handle$crop(crop_boundaries)) #returns the cropped image handler. If the boundaries go outside the image, PIL automatically pads with zero values
+}
 
 #helper function connects dir to return spot_coor_tibble and spatial_count_tibble 
 
@@ -41,6 +47,8 @@ patch_pixel_size = 30
         #mutate(x_y = paste0(x, "x", y)) %>% select(-c(x, y))
 
     #arranges tibbles by x_y, perhaps checks matching?
+
+    #selects needed information (pixel_x, pixel_y, for example), removes rest, also makes coor integers, to avoid half pixels
 
     #returns spot_coor_tibble, spatial_count_tibble
 
@@ -78,7 +86,7 @@ patch_pixel_size = 30
             #spec_count = subindex_counter of indicies_crop row of spatial_count
             #update subindex_counter
 
-            #img_crop = helper function gets img crop from current image path using spec_coor
+            #img_crop = helper function crop_image gets img crop from current image path using spec_coor
 
             #append to (img_crop, spec_count) of input_target_list
 
@@ -126,4 +134,4 @@ patch_pixel_size = 30
 
 # predictions = predict(active_net, test_generator)
 
-#class labels can be extracted using initial test_img paths, since shuffle is off
+  #class labels can be extracted using initial test_img paths, since shuffle is off
