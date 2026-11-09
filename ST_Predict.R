@@ -5,6 +5,7 @@ Sys.setenv(KERAS_BACKEND = "torch")
 library(reticulate)
 library(tidyverse)
 library(keras3)
+library(tools)
 
 pil <- import("PIL")
 
@@ -31,45 +32,70 @@ crop_image <- function(file_path, coordinate, square_radius) {
     return (image_handle$crop(crop_boundaries)) #returns the cropped image handler. If the boundaries go outside the image, PIL automatically pads with zero values
 }
 
-#helper function connects dir to return spot_coor_tibble and spatial_count_tibble 
+# #Helper function connects image directory to spot_coor directory and spatial_count directory
+# #Takes as function arguments the image_dir path, spot_coor_dir path, and spatial_count_dir path
+# get_paths_tibble <- function(image_dir, spot_coor_dir, spatial_count_dir) {
+#     images <- list.files(image_dir)
+#     spot_coors <- list.files(spot_coor_dir)
+#     spatial_counts <- list.files(spatial_count_dir)
+  
+#     path_map = tibble(
+#       image_name = images,
+#       spot_coor_name = spot_coors,
+#       spatial_count_name = spatial_counts
+#     )
+    
+#     return (path_map) #currently, assumes that all necessary files can be identified by alphanumeric order
+# }
 
-    #argument (image_path, regex)
-    #argument (spot_coor_dir, regex)
-    #argument (spatial_count_dir, regex)
+#Helper function connects dir to return a joined coordinate and spatial count tibble
+#Takes as arguments a relative image_path, and two tuples: spot_coor_dir, and spatial_count_dir, with corresponding file path addons.
+#For example, you might call 
+# get_coor_spatial_tibbles("A1.jpg", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"))
+get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir) {
+  
+    id <- file_path_sans_ext(image_path) #extracts the image id
+  
+    spot_coor_path = paste0(spot_coor_dir[1], "/", id, spot_coor_dir[2]) #creates path to spot coordinates file
+    spatial_count_path = paste0(spatial_count_dir[1], "/", id, spatial_count_dir[2]) #creates path to spatial counts file
 
-    #identifies spot_coor_path
-    #identifies spatial_count_path
+    #reads in tibbles, ensures consistent naming for a spot, arranges by x_y coordinate, removes half pixels
+    spot_coor_tibble = read_tsv(spot_coor_path) %>% 
+        mutate(x_y = paste0(x, "x", y)) %>%
+        select(c(x_y, pixel_x, pixel_y)) %>%
+        mutate(across(where(is.numeric), round)) %>%
+        arrange(x_y)
+    spatial_count_tibble = read_tsv(spatial_count_path) %>% 
+        rename_at(1, ~"x_y") %>%
+        arrange(x_y)
 
-    #loads spot_coor_path tibble
-    #loads spatial_count_path tibble
+    if ( !identical(pull(spot_coor_tibble, "x_y"), spatial_count_tibble[[1]]) ) {
+        print(paste0("!Spacial Data and Spot Coordinates do not align for ", image_path, ", alignment lost data."))
+    }
+    
+    coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>%
+        select(-x_y)
 
-    #mutates spatial_count tibble to combine x_y
-        #mutate(x_y = paste0(x, "x", y)) %>% select(-c(x, y))
-
-    #arranges tibbles by x_y, perhaps checks matching?
-
-    #selects needed information (pixel_x, pixel_y, for example), removes rest, also makes coor integers, to avoid half pixels
-
-    #returns spot_coor_tibble, spatial_count_tibble
-
+    return (coor_spatial_tibble)
+}
 
 #datset generator feeds into fit
 
-    #argument (image_path_list, regex)
-    #argument (spot_coor_dir, regex)
-    #argument (spatial_count_dir, regex)
+    #argument image_dir
+    #argument (spot_coor_dir, id_addon)
+    #argument (spatial_count_dir, id_addon)
     #argument batchsize - based off of crop number * img number
     #argument shuffle_img
     #argument shuffle_crop
 
-    #indicies_img for image_path_list
+    #indicies_img for file.list(image_dir)
     #index counter
 
     #shuffle_img option
 
     #select current image path by index of indicies_img
 
-    #helper function loads spot_coor and spatial_count for current image
+    #helper function get_coor_spatial_tibbles loads spot_coor and spatial_count for current image
 
     #indicies_crop for rows of spot_coor_dir and spatial_count_dir (previously aligned, and equal)
     #subindex counter for spot_coor_dir and spatial_count_dir
