@@ -51,33 +51,39 @@ crop_image <- function(file_path, coordinate, square_radius) {
 #Helper function connects dir to return a joined coordinate and spatial count tibble
 #Takes as arguments a relative image_path, and two tuples: spot_coor_dir, and spatial_count_dir, with corresponding file path addons.
 #For example, you might call 
-# get_coor_spatial_tibbles("A1.jpg", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"))
-get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir) {
+# get_coor_spatial_tibble("A1.jpg", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"))
+get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir, warning = FALSE, drop_label = TRUE) {
   
     id <- file_path_sans_ext(image_path) #extracts the image id
   
     spot_coor_path = paste0(spot_coor_dir[1], "/", id, spot_coor_dir[2]) #creates path to spot coordinates file
     spatial_count_path = paste0(spatial_count_dir[1], "/", id, spatial_count_dir[2]) #creates path to spatial counts file
 
-    #reads in tibbles, ensures consistent naming for a spot, arranges by x_y coordinate, removes half pixels
+    #reads in tibbles, ensures consistent naming for a spot, removes half pixels
     spot_coor_tibble = read_tsv(spot_coor_path) %>% 
         mutate(x_y = paste0(x, "x", y)) %>%
         select(c(x_y, pixel_x, pixel_y)) %>%
-        mutate(across(where(is.numeric), round)) %>%
-        arrange(x_y)
+        mutate(across(where(is.numeric), round))
     spatial_count_tibble = read_tsv(spatial_count_path) %>% 
-        rename_at(1, ~"x_y") %>%
-        arrange(x_y)
+        rename_at(1, ~"x_y")
 
-    if ( !identical(pull(spot_coor_tibble, "x_y"), spatial_count_tibble[[1]]) ) {
-        print(paste0("!Spacial Data and Spot Coordinates do not align for ", image_path, ", alignment lost data."))
+    if (warning) {
+        if ( !identical(
+            pull(arrange(spot_coor_tibble, x_y), "x_y"), 
+            arrange(spatial_count_tibble, x_y)[[1]]) 
+            ) {
+                print(paste0("Warning!!! Spacial Data and Spot Coordinates do not align for ", image_path, ", alignment lost data."))
+        }
     }
     
-    coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>%
-        select(-x_y)
+    coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y")
+  
+    if (drop_label) {
+       coor_spatial_tibble = coor_spatial_tibble %>% select(-x_y)
+    }
 
-    return (coor_spatial_tibble)
-}
+    return (coor_spatial_tibble) #aligned tibble is returned in same order as coordinates appear in spot file
+    }
 
 #datset generator feeds into fit
 
