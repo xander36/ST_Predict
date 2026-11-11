@@ -6,51 +6,59 @@ library(reticulate)
 library(tidyverse)
 library(keras3)
 library(tools)
+library(tfdatasets)
+library(magick)
 
-pil <- import("PIL")
+# pil <- import("PIL")
+# np <- import("numpy", convert = FALSE)
 
 set_random_seed(0)
 
 batch_size = 56
-patch_pixel_size = 30
+patch_pixel_radius = 300
+interesting_features = c("NOC2L", "PLEKHN1")
 
 ###general idea###
 
-
+#should later adjust to store crops and return file paths?
 #Cropping function helps datset generator by providing cropped image handlers
 #Takes as arguments an image file_path, a coordinate x y tuple, and square_radius to define cropping range
 #For example, using square_radius = 30 will result in a 60x60 pixel image
-crop_image <- function(file_path, coordinate, square_radius) {
-    
-    image_handle <- pil$Image$open(file_path) #doesn't actually load full image, just provides a handle
 
-    x = coordinate[1]
-    y = coordinate[2]
-  
-    crop_boundaries = c(x-square_radius, y-square_radius, x+square_radius, y+square_radius) #left, upper, right, lower
+# get_crop_image <- function(file_path, coordinate, square_radius) {
     
-    return (image_handle$crop(crop_boundaries)) #returns the cropped image handler. If the boundaries go outside the image, PIL automatically pads with zero values
-}
+#     # image_handle <- pil$Image$open(file_path)
 
-# #Helper function connects image directory to spot_coor directory and spatial_count directory
-# #Takes as function arguments the image_dir path, spot_coor_dir path, and spatial_count_dir path
-# get_paths_tibble <- function(image_dir, spot_coor_dir, spatial_count_dir) {
-#     images <- list.files(image_dir)
-#     spot_coors <- list.files(spot_coor_dir)
-#     spatial_counts <- list.files(spatial_count_dir)
+#     x = coordinate[1]
+#     y = coordinate[2]
   
-#     path_map = tibble(
-#       image_name = images,
-#       spot_coor_name = spot_coors,
-#       spatial_count_name = spatial_counts
-#     )
+#     crop_boundaries = c(x-square_radius, y-square_radius, x+square_radius, y+square_radius) #left, upper, right, lower
     
-#     return (path_map) #currently, assumes that all necessary files can be identified by alphanumeric order
+#     # crop <- np$array(image_handle$crop(crop_boundaries))
+  
+#     # image_handle$close()
+    
+#     return (list(img = file_path, bounds = crop_boundaries)) #returns the cropped image handler. If the boundaries go outside the image, PIL automatically pads with zero values
 # }
 
-#Helper function connects dir to return a joined coordinate and spatial count tibble
+get_crop_box <- function(coordinate, img_dim) {
+    x = coordinate[1]
+    y = coordinate[2]
+    
+    bounds = c(
+      (y-patch_pixel_radius) / (img_dim$height - 1), 
+      (x-patch_pixel_radius) / (img_dim$width - 1), 
+      (y+patch_pixel_radius) / (img_dim$height - 1), 
+      (x+patch_pixel_radius) / (img_dim$width - 1)
+    )
+    
+    return (bounds)
+}
+
+
+#Helper function connects dir to return a joined coordinate/spatial count tibble
 #Takes as arguments a relative image_path, and two tuples: spot_coor_dir, and spatial_count_dir, with corresponding file path addons.
-#For example, you might call 
+#For example, you might call
 # get_coor_spatial_tibble("A1.jpg", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"))
 get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir, warning = FALSE, drop_label = TRUE) {
   
@@ -68,67 +76,98 @@ get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir
         rename_at(1, ~"x_y")
 
     if (warning) {
-        if ( !identical(
-            pull(arrange(spot_coor_tibble, x_y), "x_y"), 
-            arrange(spatial_count_tibble, x_y)[[1]]) 
-            ) {
-                print(paste0("Warning!!! Spacial Data and Spot Coordinates do not align for ", image_path, ", alignment lost data."))
+        lost_from_left = anti_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>% pull(x_y)
+        lost_from_right = anti_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>% pull(x_y)
+        lost = union(lost_from_left, lost_from_right)
+        if (length(lost) > 0) {
+            print(paste0("Warning!!! Spacial Data and Spot Coordinates do not align for ", image_path, ", alignment lost data."))
+            print("missing the following:")
+            print(lost)
         }
     }
     
-    coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y")
+    coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>%
+        select(c(pixel_x, pixel_y, x_y, all_of(interesting_features)))
   
     if (drop_label) {
        coor_spatial_tibble = coor_spatial_tibble %>% select(-x_y)
     }
-
+    
     return (coor_spatial_tibble) #aligned tibble is returned in same order as coordinates appear in spot file
+}
+
+#datset generator feeds into fit, iterating over input data by batch
+#spot_coor_dir and spatial_count_dir are tuples, with both the path and the file add on after the ID, respectively
+#batchsize corresponds to the number of patches per return
+#example would be get_dataset("data/her2st/images/images/HE", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"), 32)
+get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, batchsize, shuffle = FALSE) {
+    #connect every tibble to every image, to avoid rereading the tibble, instead make a list of everything
+        #helper function get_coor_spatial_tibbles loads spot_coor and spatial_count for current image  
+    
+    #list of every list(crop_handle, spatial_data) pair
+    dataset_img_path = NULL
+    dataset_coors = NULL
+    dataset_spatial = NULL
+    
+    # for (img in list.files(image_dir)) {
+    for (img in c("A1.jpg", "A2.jpg")) {
+        
+        img_path = paste0(image_dir, "/", img)
+        
+        image_info <- image_info(image_read(img_path))
+      
+        coor_spatial_mat = get_coor_spatial_tibble(img, spot_coor_dir, spatial_count_dir, warning = FALSE) %>% as.matrix() %>% unname()
+        
+        coors = t(apply(coor_spatial_mat[, 1:2, drop = FALSE], 1, FUN = function(...) {get_crop_box(..., image_info)}))
+        file_path = rep(img_path, nrow(coors)) %>% as.matrix()
+        # spatial = apply(coor_spatial_mat[, 3:ncol(coor_spatial_mat)], 1, c, simplify = FALSE)
+      
+        dataset_spatial = rbind(dataset_spatial, coor_spatial_mat[, 3:ncol(coor_spatial_mat)])
+        dataset_img_path = rbind(dataset_img_path, file_path)
+        dataset_coors = rbind(dataset_coors, coors)
+        # dataset_spatial = c(dataset_spatial, spatial)
     }
 
-#datset generator feeds into fit
+    t_img_paths <- tf$constant(dataset_img_path, dtype = tf$string)
+    t_coors   <- tf$constant(dataset_coors, dtype = tf$float32)
+    t_spatial <- tf$constant(dataset_spatial, dtype = tf$float32)
+  
+    return (list(img_paths = t_img_paths, coor = t_coors, spatials = t_spatial))
+}
 
-    #argument image_dir
-    #argument (spot_coor_dir, id_addon)
-    #argument (spatial_count_dir, id_addon)
-    #argument batchsize - based off of crop number * img number
-    #argument shuffle_img
-    #argument shuffle_crop
+parse_item <- function(section) {
+    img_raw = tf$io$read_file(section$img_path[1])
+    img = tf$image$decode_jpeg(img_raw, channels = 3L)
+    dim = as.integer(patch_pixel_radius * 2)
 
-    #indicies_img for file.list(image_dir)
-    #index counter
+    img_cropped <- tf$image$crop_and_resize(
+        tf$expand_dims(img, axis = 0L), 
+        tf$expand_dims(section$coor, 0L),
+        tf$constant(list(0L), dtype = tf$int32),
+        tf$constant(c(dim, dim), dtype = tf$int32)
+    )
+  
+    img_cropped = tf$squeeze(img_cropped, axis = 0L)
+  
+    return(list(image = img_cropped, label = section$spatial[2]))
+}
 
-    #shuffle_img option
+dataset =  tensor_slices_dataset(data)
 
-    #select current image path by index of indicies_img
+dataset <- dataset %>%
+  dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
+  dataset_batch(batch_size = 1L) %>%
+  dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
 
-    #helper function get_coor_spatial_tibbles loads spot_coor and spatial_count for current image
 
-    #indicies_crop for rows of spot_coor_dir and spatial_count_dir (previously aligned, and equal)
-    #subindex counter for spot_coor_dir and spatial_count_dir
+test <- dataset %>% 
+  dataset_take(1) %>% 
+  as_iterator() %>% 
+  iter_next() 
 
-    #shuffle_crop option
-
-    #return nested function generator
-
-        #input_target_list instantiate
-
-        #while size of input_target_list < batchsize
-
-            #spec_coor = subindex_counter of indicies_crop row of spot_coor
-            #spec_count = subindex_counter of indicies_crop row of spatial_count
-            #update subindex_counter
-
-            #img_crop = helper function crop_image gets img crop from current image path using spec_coor
-
-            #append to (img_crop, spec_count) of input_target_list
-
-            #if subindex_counter > indicies_crop:
-                #index_counter += 1
-                #if possible, update current image path and reset subindex_counter
-                #if not, reset for new epoch and return input_target_list
-
-        #return input_target_list
-
+img_array <- as.array(test$image) %>%
+  tf$squeeze(axis = 0L)
+plot(as.raster(img_array / 255))
 
 ##### rough idea of actual training of CNN
 
@@ -167,3 +206,7 @@ get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir
 # predictions = predict(active_net, test_generator)
 
   #class labels can be extracted using initial test_img paths, since shuffle is off
+
+# test = parse_item(data$img_paths[[1]], data$coor[[1]], data$spatials[[1]])
+# img_array <- as.array(test$image)
+# plot(as.raster(img_array / 255))
