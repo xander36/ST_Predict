@@ -15,25 +15,13 @@ set_random_seed(0)
 batch_size = 32
 patch_pixel_radius = 30
 interesting_features = c("NOC2L", "PLEKHN1") # this is important, because apparently not every spatial count has the same genes
+images_dir = "data/her2st/images/images/HE"
+spot_dir = c("data/her2st/spot-selections", "_selection.tsv.gz")
+spatial_dir = c("data/her2st/count-matrices/count-matrices", ".tsv.gz")
+
+
 
 ###general idea, needs adjusting, current implementation is kind of fragile###
-
-
-#Cropping function helps dataset generator by providing a boundary box
-#For example, using a patch_pixel_radius of 30 will result in a 60x60 pixel image
-get_crop_box <- function(coordinate, img_dim) {
-    x = coordinate[1]
-    y = coordinate[2]
-    
-    bounds = c(
-      (y-patch_pixel_radius) / (img_dim$height - 1), 
-      (x-patch_pixel_radius) / (img_dim$width - 1), 
-      (y+patch_pixel_radius) / (img_dim$height - 1), 
-      (x+patch_pixel_radius) / (img_dim$width - 1)
-    )
-    
-    return (bounds)
-}
 
 
 #Helper function connects directories to return a joined coordinate/spatial count tibble
@@ -129,22 +117,18 @@ get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, split) {
         spatials = dataset_spatial[-random_train_validation_split, , drop = FALSE]
     ) %>% convert_to_t()
   
-    print(nrow(dataset_img_path))
-    print(nrow(training$img_paths) + nrow(validation$img_paths) + nrow(test$img_paths))
+    # print(nrow(dataset_img_path))
+    # print(nrow(training$img_paths) + nrow(validation$img_paths) + nrow(test$img_paths))
   
-    print(nrow(training$img_paths))
-    print(nrow(validation$img_paths))
-    print(nrow(test$img_paths))
+    # print(nrow(training$img_paths))
+    # print(nrow(validation$img_paths))
+    # print(nrow(test$img_paths))
   
-    print(intersect(random_train_split, random_validation_split)) #sanity check
-  
-    # t_img_paths <- tf$constant(dataset_img_path, dtype = tf$string)
-    # t_coors <- tf$constant(dataset_coors, dtype = tf$float32)
-    # t_spatial <- tf$constant(dataset_spatial, dtype = tf$float32)
-  
+    # print(intersect(random_train_split, random_validation_split)) #sanity check
     return (list(training = training, validating = validation, testing = test))
 }
 
+#converts dataset to format expected by tensorflow
 convert_to_t = function(lst) {
   return (list(
     img_paths = tf$constant(lst$img_paths, dtype = tf$string),
@@ -153,6 +137,23 @@ convert_to_t = function(lst) {
   ))
 }
 
+#Cropping function helps dataset generator by providing a boundary box
+#For example, using a patch_pixel_radius of 30 will result in a 60x60 pixel image
+get_crop_box <- function(coordinate, img_dim) {
+    x = coordinate[1]
+    y = coordinate[2]
+    
+    bounds = c(
+      (y-patch_pixel_radius) / (img_dim$height - 1), 
+      (x-patch_pixel_radius) / (img_dim$width - 1), 
+      (y+patch_pixel_radius) / (img_dim$height - 1), 
+      (x+patch_pixel_radius) / (img_dim$width - 1)
+    )
+    
+    return (bounds)
+}
+
+#used by generator to crop images and associate with spatial data
 parse_item <- function(section) {
     img_raw = tf$io$read_file(section$img_path[1])
     img = tf$image$decode_jpeg(img_raw, channels = 3L)
@@ -170,9 +171,11 @@ parse_item <- function(section) {
     return(list(img_cropped, section$spatials))
 }
 
-setup_generators <- function() {
+#returns training, validation, and testing dataset generators
+#will later need to update to facilitate label tracing
+setup_generators <- function(split) {
   
-    dataset_raw = get_dataset("data/her2st/images/images/HE", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"), c(1/3, 1/3, 1/3))
+    dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, split)
 
     unlink("cache", recursive = TRUE)
 
@@ -202,7 +205,7 @@ setup_generators <- function() {
     return(list(train = training_generator, val = validation_generator, test = testing_generator))
 }
 
-generators = setup_generators()
+generators = setup_generators(c(3/4, 1/8, 1/8))
 
 # test <- testing_generator %>% 
 #   dataset_take(1) %>% 
@@ -231,6 +234,7 @@ net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel
 
 active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "accuracy")
 
+#first epoch will be slower
 history = active_net %>% fit(
     generators$train,
     validation_data = generators$val,
@@ -241,6 +245,3 @@ evaluation = active_net %>% evaluate(generators$test)
 print(evaluation)
 
 predictions = predict(active_net, generators$test)
-
-  #class labels can be extracted using initial test_img paths, since shuffle is off
-
