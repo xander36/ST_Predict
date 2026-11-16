@@ -1,5 +1,13 @@
 # ST_Predict
 
+### Future steps:
+
+#refactoring, abstracting, streamlining,
+#adding label tracking
+#adding multiple data source capacity
+#adding visualization (perhaps overlapping on image and comparing actual versus predicted? or bargraph)
+#adding model weight storage
+
 Sys.setenv(KERAS_BACKEND = "torch")
 
 library(reticulate)
