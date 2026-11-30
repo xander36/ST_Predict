@@ -21,12 +21,11 @@ library(tidymodels)
 set_random_seed(0)
 
 batch_size = 32
-patch_pixel_radius = 30
+patch_pixel_radius = 50
 interesting_features = c("NOC2L", "PLEKHN1") # this is important, because apparently not every spatial count has the same genes
 images_dir = "data/her2st/images/images/HE"
 spot_dir = c("data/her2st/spot-selections", "_selection.tsv.gz")
 spatial_dir = c("data/her2st/count-matrices/count-matrices", ".tsv.gz")
-
 
 
 ###general idea, needs adjusting, current implementation is kind of fragile###
@@ -36,7 +35,7 @@ spatial_dir = c("data/her2st/count-matrices/count-matrices", ".tsv.gz")
 #Takes as arguments a relative image_path, and two tuples: spot_coor_dir, and spatial_count_dir, with corresponding file path addons.
 #For example, you might call
 # get_coor_spatial_tibble("A1.jpg", c("data/her2st/spot-selections", "_selection.tsv.gz"), c("data/her2st/count-matrices/count-matrices", ".tsv.gz"))
-get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir, warning = FALSE, drop_label = TRUE) {
+get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir, warning = TRUE) {
   
     id = file_path_sans_ext(image_path) #extracts the image id
   
@@ -65,9 +64,10 @@ get_coor_spatial_tibble <- function(image_path, spot_coor_dir, spatial_count_dir
     coor_spatial_tibble = inner_join(spot_coor_tibble, spatial_count_tibble, by = "x_y") %>%
         select(c(pixel_x, pixel_y, x_y, all_of(interesting_features)))
   
-    if (drop_label) {
-       coor_spatial_tibble = coor_spatial_tibble %>% select(-x_y)
-    }
+    # labels = coor_spatial_tibble %>% select(x_y)
+    # if (drop_label) {
+    # coor_spatial_tibble = coor_spatial_tibble %>% select(-x_y)
+    # }
     
     return (coor_spatial_tibble) #aligned tibble is returned in same order as coordinates appear in spot file
 }
@@ -79,19 +79,22 @@ get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, split) {
     dataset_img_path = NULL
     dataset_coors = NULL
     dataset_spatial = NULL
+    # dataset_labels = NULL
   
     training = split[1]
     validation = split[2]
     testing = split[3]
     
-    # for (img in list.files(image_dir)) {
-    for (img in c("A1.jpg", "A2.jpg", "A3.jpg")) {
+    for (img in list.files(image_dir)) {
+    # for (img in c("A1.jpg", "A2.jpg", "A3.jpg")) {
         
         img_path = paste0(image_dir, "/", img)
         
         image_info = image_info(image_read(img_path))
       
-        coor_spatial_mat = get_coor_spatial_tibble(img, spot_coor_dir, spatial_count_dir, warning = FALSE) %>% as.matrix() %>% unname()
+        coor_spatial_tibble = get_coor_spatial_tibble(img, spot_coor_dir, spatial_count_dir, warning = FALSE)
+        coor_spatial_mat = coor_spatial_tibble %>% select(-x_y) %>% as.matrix() %>% unname()
+        # labels = coor_spatial_tibble %>% select(x_y) %>% as.matrix() %>% unname()
         
         coors = t(apply(coor_spatial_mat[, 1:2, drop = FALSE], 1, FUN = function(...) {get_crop_box(..., image_info)}))
         file_path = rep(img_path, nrow(coors)) %>% as.matrix()
@@ -99,6 +102,7 @@ get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, split) {
         dataset_spatial = rbind(dataset_spatial, coor_spatial_mat[, 3:ncol(coor_spatial_mat)])
         dataset_img_path = rbind(dataset_img_path, file_path)
         dataset_coors = rbind(dataset_coors, coors)
+        # dataset_labels = rbind(dataset_labels, labels)
     }
   
     random_train_validation_split = sample.int(nrow(dataset_img_path), size = floor((training+validation) * nrow(dataset_img_path)))
@@ -111,19 +115,20 @@ get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, split) {
         img_paths = dataset_img_path[random_train_split, , drop = FALSE],
         coors = dataset_coors[random_train_split, , drop = FALSE],
         spatials = dataset_spatial[random_train_split, , drop = FALSE]
-    ) %>% convert_to_t()
+    )
   
     validation = list(
         img_paths = dataset_img_path[random_validation_split, , drop = FALSE],
         coors = dataset_coors[random_validation_split, , drop = FALSE],
         spatials = dataset_spatial[random_validation_split, , drop = FALSE]
-    ) %>% convert_to_t()
+    )
   
     test = list(
         img_paths = dataset_img_path[-random_train_validation_split, , drop = FALSE],
         coors = dataset_coors[-random_train_validation_split, , drop = FALSE],
         spatials = dataset_spatial[-random_train_validation_split, , drop = FALSE]
-    ) %>% convert_to_t()
+    )
+    # test_labels = labels[-random_train_validation_split, , drop = FALSE]
   
     # print(nrow(dataset_img_path))
     # print(nrow(training$img_paths) + nrow(validation$img_paths) + nrow(test$img_paths))
@@ -181,39 +186,37 @@ parse_item <- function(section) {
 
 #returns training, validation, and testing dataset generators
 #will later need to update to facilitate label tracing
-setup_generators <- function(split) {
+setup_generators <- function(dataset_raw) {
   
-    dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, split)
-
     unlink("cache", recursive = TRUE)
 
     dir.create("cache/training/", recursive = TRUE)
-    training_generator = tensor_slices_dataset(dataset_raw$training) %>%
+    training_generator = tensor_slices_dataset(convert_to_t(dataset_raw$training)) %>%
         dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
         dataset_cache("cache/training/cache") %>%
         dataset_batch(batch_size = as.integer(batch_size)) %>%
         dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
 
     dir.create("cache/validating/", recursive = TRUE)
-    validation_generator = tensor_slices_dataset(dataset_raw$validating) %>%
+    validation_generator = tensor_slices_dataset(convert_to_t(dataset_raw$validating)) %>%
         dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
         dataset_cache("cache/validating/cache") %>%
         dataset_batch(batch_size = as.integer(batch_size)) %>%
         dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
 
     dir.create("cache/testing/", recursive = TRUE)
-    testing_generator = tensor_slices_dataset(dataset_raw$testing) %>%
+    testing_generator = tensor_slices_dataset(convert_to_t(dataset_raw$testing)) %>%
         dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
         dataset_cache("cache/testing/cache") %>%
         dataset_batch(batch_size = as.integer(batch_size)) %>%
         dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
-
-    rm(dataset_raw)
   
     return(list(train = training_generator, val = validation_generator, test = testing_generator))
 }
 
-generators = setup_generators(c(3/4, 1/8, 1/8))
+
+dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, c(3/4, 1/8, 1/8))
+generators = setup_generators(dataset_raw)
 
 # test <- testing_generator %>% 
 #   dataset_take(1) %>% 
@@ -232,24 +235,26 @@ net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel
   layer_conv_2d(kernel_size = c(4, 4), filters = 32, activation = "relu") %>%
   layer_max_pooling_2d(pool_size = c(2, 2)) %>%
   layer_conv_2d(kernel_size = c(4, 4), filters = 64, activation = "relu") %>%
-  layer_max_pooling_2d(pool_size = c(4, 4)) %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
   layer_conv_2d(kernel_size = c(3, 3), filters = 128, activation = "relu") %>%
-  layer_max_pooling_2d(pool_size = c(4, 4)) %>%
+  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
   layer_flatten() %>%
   layer_dense(units = 128, activation = "relu") %>%
   layer_dropout(rate = .5) %>%
   layer_dense(units = length(interesting_features))
 
-active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "accuracy")
+active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "mae")
 
 #first epoch will be slower
 history = active_net %>% fit(
     generators$train,
     validation_data = generators$val,
-    epochs = 10
+    epochs = 50
 )
 
 evaluation = active_net %>% evaluate(generators$test)
 print(evaluation)
 
 predictions = predict(active_net, generators$test)
+
+print(predictions - dataset_raw$testing$spatials)
