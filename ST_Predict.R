@@ -245,7 +245,7 @@ net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel
 
 active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "mae")
 
-#first epoch will be slower
+#first epoch will be slower (around 21 minutes for full directory)
 history = active_net %>% fit(
     generators$train,
     validation_data = generators$val,
