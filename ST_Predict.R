@@ -187,8 +187,11 @@ parse_item <- function(section) {
 #returns training, validation, and testing dataset generators
 setup_generators <- function(dataset_raw, reset = FALSE) {
     if (reset == TRUE) {
+        print("Creating Training Dataset Generator...")
         training_generator = helper_scratch_generator(dataset_raw$training, "training")
+        print("Creating Validation Dataset Generator...")
         validation_generator = helper_scratch_generator(dataset_raw$validating, "validating")
+        print("Creating Testing Dataset Generator...")
         testing_generator = helper_scratch_generator(dataset_raw$testing, "testing")
     } else {
         training_generator = helper_precomputed_generator("training")
@@ -207,7 +210,7 @@ helper_scratch_generator <- function(regular_dataset_section, cache_type) {
         dataset_batch(batch_size = as.integer(batch_size)) %>%
         dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
     generator$unbatch()$save(cache_directory)
-    return (generator)
+    return (helper_precomputed_generator(cache_type))
 }
 
 #loads pre-cached tensorflow dataset generator
@@ -220,7 +223,8 @@ helper_precomputed_generator <- function(cache_type) {
 }
 
 
-
+### Sets up the Dataset Generators which feed into the Keras model
+# If creating the dataset/generators from scratch, expect roughly 30 minutes of wait time
 reset = "N"
 if (dir.exists("cache")) {
     userprompt = "Previous dataset generators were previously cached to increase speed. Do you want to wipe the cache? (Y/N) "
@@ -231,13 +235,14 @@ if (dir.exists("cache")) {
 } else {reset = "Y"}
 
 if (reset == "Y") {
-    unlink("cache", recursive = TRUE)
+    unlink("cache", recursive = TRUE) #deletes the cache directory
     dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, c(3/4, 1/8, 1/8))
     generators = setup_generators(dataset_raw, reset = TRUE)
 } else {
-    print("HI :)")
+    print("HI :)") #if using the cache, we don't need to reload the dataset
     generators = setup_generators(c(), reset = FALSE)
 }
+###
 
 
 # test <- testing_generator %>% 
@@ -267,10 +272,10 @@ net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel
 
 active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "mae")
 
-###if you don't want to retrain and have pre-computed weights
+###if you don't want to retrain, and have pre-computed weights
 # load_model_weights(active_net, filepath = "model.weights.h5")
 
-#first epoch will be slower (around 21 minutes for full directory, afterwards each epoch is about a minute)
+#if dataset is cached already, each epoch takes roughly one minute
 # history = active_net %>% fit(
 #     generators$train,
 #     validation_data = generators$val,
