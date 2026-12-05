@@ -86,7 +86,7 @@ get_dataset <- function(image_dir, spot_coor_dir, spatial_count_dir, split) {
     testing = split[3]
     
     for (img in list.files(image_dir)) {
-    # for (img in c("A1.jpg", "A2.jpg", "A3.jpg")) {
+    # for (img in c("A1.jpg")) {
         
         img_path = paste0(image_dir, "/", img)
         
@@ -185,38 +185,60 @@ parse_item <- function(section) {
 }
 
 #returns training, validation, and testing dataset generators
-#will later need to update to facilitate label tracing
-setup_generators <- function(dataset_raw) {
-  
-    unlink("cache", recursive = TRUE)
-
-    dir.create("cache/training/", recursive = TRUE)
-    training_generator = tensor_slices_dataset(convert_to_t(dataset_raw$training)) %>%
-        dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
-        dataset_cache("cache/training/cache") %>%
-        dataset_batch(batch_size = as.integer(batch_size)) %>%
-        dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
-
-    dir.create("cache/validating/", recursive = TRUE)
-    validation_generator = tensor_slices_dataset(convert_to_t(dataset_raw$validating)) %>%
-        dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
-        dataset_cache("cache/validating/cache") %>%
-        dataset_batch(batch_size = as.integer(batch_size)) %>%
-        dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
-
-    dir.create("cache/testing/", recursive = TRUE)
-    testing_generator = tensor_slices_dataset(convert_to_t(dataset_raw$testing)) %>%
-        dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
-        dataset_cache("cache/testing/cache") %>%
-        dataset_batch(batch_size = as.integer(batch_size)) %>%
-        dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
-  
+setup_generators <- function(dataset_raw, reset = FALSE) {
+    if (reset == TRUE) {
+        training_generator = helper_scratch_generator(dataset_raw$training, "training")
+        validation_generator = helper_scratch_generator(dataset_raw$validating, "validating")
+        testing_generator = helper_scratch_generator(dataset_raw$testing, "testing")
+    } else {
+        training_generator = helper_precomputed_generator("training")
+        validation_generator = helper_precomputed_generator("validating")
+        testing_generator = helper_precomputed_generator("testing")
+    }
     return(list(train = training_generator, val = validation_generator, test = testing_generator))
+    }
+
+#creates tensorflow dataset generator from scratch
+helper_scratch_generator <- function(regular_dataset_section, cache_type) {
+    cache_directory = paste0("cache/", cache_type, "/")
+    dir.create(cache_directory, recursive = TRUE)
+    generator = tensor_slices_dataset(convert_to_t(regular_dataset_section)) %>%
+        dataset_map(parse_item, num_parallel_calls = tf$data$AUTOTUNE) %>%
+        dataset_batch(batch_size = as.integer(batch_size)) %>%
+        dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
+    generator$unbatch()$save(cache_directory)
+    return (generator)
+}
+
+#loads pre-cached tensorflow dataset generator
+helper_precomputed_generator <- function(cache_type) {
+    cache_directory = paste0("cache/", cache_type, "/")
+    generator = tf$data$Dataset$load(cache_directory) %>%
+        dataset_batch(batch_size = as.integer(batch_size)) %>%
+        dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
+    return (generator)
 }
 
 
-dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, c(3/4, 1/8, 1/8))
-generators = setup_generators(dataset_raw)
+
+reset = "N"
+if (dir.exists("cache")) {
+    userprompt = "Previous dataset generators were previously cached to increase speed. Do you want to wipe the cache? (Y/N) "
+    reset = readline(prompt = userprompt)
+    while (reset != "Y" & reset != "N") {
+        reset = readline(prompt = userprompt)
+    }
+} else {reset = "Y"}
+
+if (reset == "Y") {
+    unlink("cache", recursive = TRUE)
+    dataset_raw = get_dataset(images_dir, spot_dir, spatial_dir, c(3/4, 1/8, 1/8))
+    generators = setup_generators(dataset_raw, reset = TRUE)
+} else {
+    print("HI :)")
+    generators = setup_generators(c(), reset = FALSE)
+}
+
 
 # test <- testing_generator %>% 
 #   dataset_take(1) %>% 
@@ -231,26 +253,32 @@ generators = setup_generators(dataset_raw)
 ##### rough idea of actual training of CNN
 
 net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel_radius * 2, 3)) %>%
-  layer_rescaling(scale = 1/255) %>%
-  layer_conv_2d(kernel_size = c(4, 4), filters = 32, activation = "relu") %>%
-  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
-  layer_conv_2d(kernel_size = c(4, 4), filters = 64, activation = "relu") %>%
-  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
-  layer_conv_2d(kernel_size = c(3, 3), filters = 128, activation = "relu") %>%
-  layer_max_pooling_2d(pool_size = c(2, 2)) %>%
-  layer_flatten() %>%
-  layer_dense(units = 128, activation = "relu") %>%
-  layer_dropout(rate = .5) %>%
-  layer_dense(units = length(interesting_features))
+    layer_rescaling(scale = 1/255) %>%
+    layer_conv_2d(kernel_size = c(4, 4), filters = 32, activation = "relu") %>%
+    layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+    layer_conv_2d(kernel_size = c(4, 4), filters = 64, activation = "relu") %>%
+    layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+    layer_conv_2d(kernel_size = c(3, 3), filters = 128, activation = "relu") %>%
+    layer_max_pooling_2d(pool_size = c(2, 2)) %>%
+    layer_flatten() %>%
+    layer_dense(units = 128, activation = "relu") %>%
+    layer_dropout(rate = .5) %>%
+    layer_dense(units = length(interesting_features))
 
 active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metric = "mae")
 
+###if you don't want to retrain and have pre-computed weights
+# load_model_weights(active_net, filepath = "model.weights.h5")
+
 #first epoch will be slower (around 21 minutes for full directory, afterwards each epoch is about a minute)
-history = active_net %>% fit(
-    generators$train,
-    validation_data = generators$val,
-    epochs = 50
-)
+# history = active_net %>% fit(
+#     generators$train,
+#     validation_data = generators$val,
+#     epochs = 50
+# )
+
+###if you want to save weights
+#save_model_weights(active_net, filepath = "model.weights.h5")
 
 evaluation = active_net %>% evaluate(generators$test)
 print(evaluation)
