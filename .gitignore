@@ -1,2 +1,4 @@
 data/
 cache/
+model.weights.h5
+patches/
