@@ -3,7 +3,6 @@
 ### Future steps:
 
 #refactoring, abstracting, streamlining,
-#adding label tracking
 #adding multiple data source capacity
 #adding visualization (perhaps overlapping on image and comparing actual versus predicted? or bargraph)
 #adding model weight storage
@@ -276,11 +275,11 @@ active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metri
 # load_model_weights(active_net, filepath = "model.weights.h5")
 
 #if dataset is cached already, each epoch takes roughly one minute
-# history = active_net %>% fit(
-#     generators$train,
-#     validation_data = generators$val,
-#     epochs = 50
-# )
+history = active_net %>% fit(
+    generators$train,
+    validation_data = generators$val,
+    epochs = 50
+)
 
 ###if you want to save weights
 #save_model_weights(active_net, filepath = "model.weights.h5")
