@@ -1,6 +1,9 @@
+import json
 from pathlib import Path
 
+import anndata as ad
 import cv2
+import h5py
 import numpy as np
 import pandas as pd
 
@@ -44,14 +47,9 @@ def store_expressions_for_img(gene_selection, expression_path, storage_path, hea
     for row in expressions_tibble.itertuples(index = False):
         x, y = row[0].split("x")
         store_expression(row[1:], f"{storage_path}_x{x}_y{y}_r{radius}")
-    expressions_tibble.to_parquet(f"{storage_path}.parquet", index = True)
+    # expressions_tibble.to_parquet(f"{storage_path}.parquet", index = True)
 
-
-def get_dataset_paths():
-    pass
-
-datasetpaths = get_dataset_paths()
-def store_dataset(image_dir, expression_dir, coordinate_dir, storage_dir, radius, gene_selection):
+def store_dataset_reg(image_dir, expression_dir, coordinate_dir, storage_dir, radius, gene_selection):
     print(f"Storing {storage_dir} dataset")
     #ensure storage_dir exists
     Path(f"patches/{storage_dir}").mkdir(parents = True, exist_ok = True)
@@ -77,4 +75,52 @@ def store_dataset(image_dir, expression_dir, coordinate_dir, storage_dir, radius
             )
     print(f"Patch and Expression storage for the {storage_dir} dataset complete")
 
-store_dataset("data/her2st/images/images/HE", "data/her2st/count-matrices/count-matrices", "data/her2st/spot-selections", "her2st", 50, ["KLHL17", "NOC2L"])
+
+def yet_to_define(image_dir, expression_dir, coordinate_dir, storage_dir, radius, gene_selection):
+    Path(f"patches/{storage_dir}").mkdir(parents = True, exist_ok = True)
+    Path(f"expressions/{storage_dir}").mkdir(parents = True, exist_ok = True)
+    #stores each patch
+    # for source in [path for path in  Path(image_dir).iterdir()]: 
+    #     print(source)
+    #     with h5py.File(str(source)) as origin:
+    #         print("Top-level keys:", list(origin.keys()))
+    #         barcode = origin["barcode"][:,:]
+    #         coords = origin["coords"][:,:]
+    #         img = origin['img'][:,:]
+    #         for bar, coor, im in zip(barcode, coords, img):
+    #             print(bar, coor, img)
+
+    # #stores each expression row
+    # for source in [path for path in  Path(expression_dir).iterdir()]: 
+    #     print(source)
+    #     adata = ad.read_h5ad(source).to_df()[gene_selection]
+    #     # genes = adata.columns
+    #     # print(*genes, sep="\n")
+    #     for row in adata.itertuples(index = True):
+    #         x, y = row[0].split("x")
+    #         store_expression(row[1:], f"expressions/{storage_dir}/{source}_x{x}_y{y}_r{radius}")
+
+def get_dataset_paths():
+    with open("data_format.json", mode="r", encoding="utf-8") as file:
+        data = json.load(file)
+    return data
+
+call_procedure = {"annoying" : yet_to_define, "split" : store_dataset_reg}
+
+datasetpaths = [get_dataset_paths()[0]]
+for dataset in datasetpaths:
+    print(dataset)
+    call_procedure.get(dataset.get("method"))(dataset.get("image_dir"), dataset.get("count_dir"), dataset.get("coor_dir"), dataset.get("storage_dir"), 50, ["KLHL17", "NOC2L"])
+
+# print(datasetpaths[0])
+# test_json = [{
+#     "storage_dir" : "her2st",
+#     "image_dir" : "data/her2st/images/images/HE",
+#     "count_dir" : "data/her2st/count-matrices/count-matrices",
+#     "coor_dir" : "data/her2st/spot-selections",
+# }]
+
+# with open("data_format.json", mode="w", encoding="utf-8") as file:
+#     json.dump(test_json, file, indent=4)
+
+# store_dataset("data/her2st/images/images/HE", "data/her2st/count-matrices/count-matrices", "data/her2st/spot-selections", "her2st", 50, ["KLHL17", "NOC2L"])
