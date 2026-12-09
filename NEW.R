@@ -2,7 +2,7 @@
 
 Sys.setenv(KERAS_BACKEND = "torch")
 
-# library(tidyverse)
+library(tidyverse)
 library(keras3)
 library(tfdatasets)
 library(tidymodels)
@@ -52,7 +52,7 @@ get_expression <- function(paths){
     npy_paths = paste0("expressions/", paths, ".npy")
     labels_mat = do.call(rbind, lapply(npy_paths, function(p) {
         as.numeric(np$load(p))
-    })) %>% tf$cast(dtype = tf$float32)
+    }))
     return (labels_mat)
 }
 train_expression = get_expression(train)
@@ -71,19 +71,19 @@ map_from_path <- function(file_path, expression){
 }
 
 #define a dataset generator for each train/val/test set
-train_generator = tensor_slices_dataset(list(train, train_expression)) %>%
+train_generator = tensor_slices_dataset(list(train, tf$cast(train_expression, dtype = tf$float32))) %>%
     dataset_shuffle(buffer_size = as.integer(length(train))) %>%
     dataset_map(map_from_path, num_parallel_calls = tf$data$AUTOTUNE) %>%
     dataset_batch(batch_size) %>%
     dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
 
-val_generator = tensor_slices_dataset(list(validation, val_expression)) %>%
+val_generator = tensor_slices_dataset(list(validation, tf$cast(val_expression, dtype = tf$float32))) %>%
     dataset_shuffle(buffer_size = as.integer(length(train))) %>%
     dataset_map(map_from_path, num_parallel_calls = tf$data$AUTOTUNE) %>%
     dataset_batch(batch_size) %>%
     dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
 
-test_generator = tensor_slices_dataset(list(test, test_expression)) %>%
+test_generator = tensor_slices_dataset(list(test, tf$cast(test_expression, dtype = tf$float32))) %>%
     dataset_map(map_from_path, num_parallel_calls = tf$data$AUTOTUNE) %>%
     dataset_batch(batch_size) %>%
     dataset_prefetch(buffer_size = tf$data$AUTOTUNE)
