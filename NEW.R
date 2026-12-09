@@ -2,13 +2,9 @@
 
 Sys.setenv(KERAS_BACKEND = "torch")
 
-# library(reticulate)
-library(tidyverse)
+# library(tidyverse)
 library(keras3)
-# library(arrow)
-# library(tools)
 library(tfdatasets)
-# library(magick)
 library(tidymodels)
 
 np <- import("numpy")
@@ -113,7 +109,6 @@ active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metri
 ###if you don't want to retrain, and have pre-computed weights
 # load_model_weights(active_net, filepath = "model.weights.h5")
 
-#if dataset is cached already, each epoch takes roughly one minute
 history = active_net %>% fit(
     train_generator,
     validation_data = val_generator,
