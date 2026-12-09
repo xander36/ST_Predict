@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 
 ### if cv2 not installed, run pip install opencv-python in working directory terminal ###
-### also ensure pyarrow is installed ###
 
 #apply to tibble for new column (ymin, ymax, xmin, xmax)
 def get_crop_box(centerX, centerY, radius):
@@ -18,9 +17,9 @@ def store_patch(image, box, storage_path, radius):
     assert crop_view.shape[:2] == (radius * 2, radius * 2)
     cv2.imwrite(f"{storage_path}.jpg", crop_view)
 
-# def store_expression(row, storage_path):
-#     array = np.array(row, dtype= np.int32)
-#     np.save(storage_path, array)
+def store_expression(row, storage_path):
+    array = np.array(row, dtype= np.int32)
+    np.save(storage_path, array)
 
 def store_patches_from_img(image_path, coordinate_path, storage_dir, heading_map, radius):
     image = cv2.imread(str(image_path))
@@ -37,13 +36,14 @@ def store_patches_from_img(image_path, coordinate_path, storage_dir, heading_map
 
 def store_expressions_for_img(gene_selection, expression_path, storage_path, heading_map, radius):
     expressions_tibble = pd.read_csv(str(expression_path), sep = "\t")
-    expressions_tibble[expressions_tibble.columns[0]] = expressions_tibble[expressions_tibble.columns[0]].apply(lambda x: int("0".join(x.split("x"))))
-    expressions_tibble = expressions_tibble[[expressions_tibble.columns[0], *gene_selection]].set_index(expressions_tibble.columns[0]).transpose()
-    expressions_tibble = expressions_tibble.reset_index()
-    expressions_tibble = expressions_tibble.rename(columns={expressions_tibble.columns[0]: 0})
-    # for row in expressions_tibble.itertuples(index = False):
-    #     x, y = row[0].split("x")
-    #     store_expression(row[1:], f"{storage_path}_x{x}_y{y}_r{radius}")
+    expressions_tibble = expressions_tibble[[expressions_tibble.columns[0], *gene_selection]]
+    # expressions_tibble[expressions_tibble.columns[0]] = expressions_tibble[expressions_tibble.columns[0]].apply(lambda x: int("0".join(x.split("x"))))
+    # expressions_tibble = expressions_tibble[[expressions_tibble.columns[0], *gene_selection]].set_index(expressions_tibble.columns[0]).transpose()
+    # expressions_tibble = expressions_tibble.reset_index()
+    # expressions_tibble = expressions_tibble.rename(columns={expressions_tibble.columns[0]: 0})
+    for row in expressions_tibble.itertuples(index = False):
+        x, y = row[0].split("x")
+        store_expression(row[1:], f"{storage_path}_x{x}_y{y}_r{radius}")
     expressions_tibble.to_parquet(f"{storage_path}.parquet", index = True)
 
 
