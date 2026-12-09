@@ -90,7 +90,6 @@ test_generator = tensor_slices_dataset(list(test, tf$cast(test_expression, dtype
 
 
 ##### rough idea of actual training of CNN
-
 net = keras_model_sequential(input_shape = c(patch_pixel_radius * 2, patch_pixel_radius * 2, 3)) %>%
     layer_rescaling(scale = 1/255) %>%
     layer_conv_2d(kernel_size = c(4, 4), filters = 32, activation = "relu") %>%
@@ -112,15 +111,20 @@ active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metri
 history = active_net %>% fit(
     train_generator,
     validation_data = val_generator,
-    epochs = 2
+    epochs = 1
 )
 
 # ###if you want to save weights
 # #save_model_weights(active_net, filepath = "model.weights.h5")
 
-# evaluation = active_net %>% evaluate(test_generator)
-# print(evaluation)
+evaluation = active_net %>% evaluate(test_generator)
+print(evaluation)
 
-# predictions = predict(active_net, test_generator)
+predictions = predict(active_net, test_generator)
 
-# print(predictions - dataset_raw$testing$spatials)
+residuals = (predictions - test_expression)
+
+barplot(residuals[, 1])
+barplot(residuals[, 2])
+
+# avg_test_expression = mean(test_expression)
