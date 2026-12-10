@@ -39,14 +39,21 @@ def store_patches_from_img(image_path, coordinate_path, storage_dir, heading_map
 
 def store_expressions_for_img(gene_selection, expression_path, storage_path, heading_map, radius):
     expressions_tibble = pd.read_csv(str(expression_path), sep = "\t")
-    expressions_tibble = expressions_tibble[[expressions_tibble.columns[0], *gene_selection]]
+
+    expressions_tibble_log = expressions_tibble.set_index(expressions_tibble.columns[0]) 
+    expressions_tibble_log = np.log2(expressions_tibble_log + 1)
+    avg = expressions_tibble_log.mean(axis = 1)
+    stand = np.std(expressions_tibble_log, axis = 1).replace(0, 1)
+
+    expressions_tibble_log = expressions_tibble_log[gene_selection]
     # expressions_tibble[expressions_tibble.columns[0]] = expressions_tibble[expressions_tibble.columns[0]].apply(lambda x: int("0".join(x.split("x"))))
     # expressions_tibble = expressions_tibble[[expressions_tibble.columns[0], *gene_selection]].set_index(expressions_tibble.columns[0]).transpose()
     # expressions_tibble = expressions_tibble.reset_index()
     # expressions_tibble = expressions_tibble.rename(columns={expressions_tibble.columns[0]: 0})
-    for row in expressions_tibble.itertuples(index = False):
+    for row in expressions_tibble_log.itertuples(index = True):
         x, y = row[0].split("x")
-        store_expression(row[1:], f"{storage_path}_x{x}_y{y}_r{radius}")
+        print((row[1:] - avg[row[0]]) / stand[row[0]])
+        store_expression((row[1:] - avg[row[0]]) / stand[row[0]], f"{storage_path}_x{x}_y{y}_r{radius}")
     # expressions_tibble.to_parquet(f"{storage_path}.parquet", index = True)
 
 def store_dataset_reg(image_dir, expression_dir, coordinate_dir, storage_dir, radius, gene_selection):
@@ -81,47 +88,47 @@ def yet_to_define(image_dir, expression_dir, coordinate_dir, storage_dir, radius
     Path(f"expressions/{storage_dir}").mkdir(parents = True, exist_ok = True)
 
     #stores each patch
-    # for source in [path for path in  Path(image_dir).iterdir()]: 
-    #     print(source)
-    #     with h5py.File(str(source)) as origin:
-    #         print("Top-level keys:", list(origin.keys()))
-    #         barcode = origin["barcode"][:].astype(str) 
-    #         # coords = origin["coords"][:,:]
-    #         img = origin['img'][:,:]
-    #         for bar, im in zip(barcode, img):
-    #             x, y = bar[0].split("x")
-    #             assert np.shape(im)[0] // 2 >= radius # capped at radius of 112
-    #             h, w = np.shape(im)[:2]
-    #             start_y = (h - radius * 2) // 2
-    #             start_x = (w - radius * 2) // 2
-    #             center_crop = im[start_y : start_y + radius * 2, start_x : start_x + radius * 2]
-    #             cv2.imwrite(f"patches/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}.jpg", center_crop)
+    for source in [path for path in  Path(image_dir).iterdir()]: 
+        print(source)
+        with h5py.File(str(source)) as origin:
+            print("Top-level keys:", list(origin.keys()))
+            barcode = origin["barcode"][:].astype(str) 
+            # coords = origin["coords"][:,:]
+            img = origin['img'][:,:]
+            for bar, im in zip(barcode, img):
+                x, y = bar[0].split("x")
+                assert np.shape(im)[0] // 2 >= radius # capped at radius of 112
+                h, w = np.shape(im)[:2]
+                start_y = (h - radius * 2) // 2
+                start_x = (w - radius * 2) // 2
+                center_crop = im[start_y : start_y + radius * 2, start_x : start_x + radius * 2]
+                cv2.imwrite(f"patches/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}.jpg", center_crop)
 
     #stores each expression row
     for source in [path for path in  Path(expression_dir).iterdir()]:
         print(source)
         adata = ad.read_h5ad(source).to_df()#[gene_selection]
-        total = adata.sum(axis = 1).replace(0, 1)
+        adata = np.log2(adata + 1, dtype = "float32")
+        avg = adata.mean(axis = 1)
+        stand = np.std(adata, axis = 1).replace(0, 1)
         adata = adata[gene_selection]
-        adata = np.log2(adata.div(total, axis=0) * 1e4 + 1)
-        print(adata)
         # genes = adata.columns
         # print(*genes, sep="\n")
-        # for row in adata.itertuples(index = True):
-        #     x, y = row[0].split("x")
-        #     store_expression(row[1:], f"expressions/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}")
+        for row in adata.itertuples(index = True):
+            x, y = row[0].split("x")
+            store_expression((row[1:] - avg[row[0]]) / stand[row[0]], f"expressions/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}")
 
 def get_dataset_paths():
     with open("data_format.json", mode="r", encoding="utf-8") as file:
         data = json.load(file)
     return data
 
-call_procedure = {"annoying" : yet_to_define, "split" : lambda *x: x}
+call_procedure = {"annoying" : yet_to_define, "split" : store_dataset_reg}
 
 datasetpaths = get_dataset_paths()
 for dataset in datasetpaths:
     print(dataset)
-    call_procedure.get(dataset.get("method"))(dataset.get("image_dir"), dataset.get("count_dir"), dataset.get("coor_dir"), dataset.get("storage_dir"), 50, ["ENAH", "KRT8"])
+    call_procedure.get(dataset.get("method"))(dataset.get("image_dir"), dataset.get("count_dir"), dataset.get("coor_dir"), dataset.get("storage_dir"), 112, ["ENAH", "KRT8"])
 
 #NOSTRIN
 # ENAH

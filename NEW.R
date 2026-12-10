@@ -15,7 +15,7 @@ batch_size = 32L
 test_size = 0.2
 validation_size = 0.1
 
-patch_pixel_radius = 56
+patch_pixel_radius = 112
 interesting_features = c("KLHL17", "NOC2L")
 
 
