@@ -79,39 +79,62 @@ def store_dataset_reg(image_dir, expression_dir, coordinate_dir, storage_dir, ra
 def yet_to_define(image_dir, expression_dir, coordinate_dir, storage_dir, radius, gene_selection):
     Path(f"patches/{storage_dir}").mkdir(parents = True, exist_ok = True)
     Path(f"expressions/{storage_dir}").mkdir(parents = True, exist_ok = True)
+
     #stores each patch
     # for source in [path for path in  Path(image_dir).iterdir()]: 
     #     print(source)
     #     with h5py.File(str(source)) as origin:
     #         print("Top-level keys:", list(origin.keys()))
-    #         barcode = origin["barcode"][:,:]
-    #         coords = origin["coords"][:,:]
+    #         barcode = origin["barcode"][:].astype(str) 
+    #         # coords = origin["coords"][:,:]
     #         img = origin['img'][:,:]
-    #         for bar, coor, im in zip(barcode, coords, img):
-    #             print(bar, coor, img)
+    #         for bar, im in zip(barcode, img):
+    #             x, y = bar[0].split("x")
+    #             assert np.shape(im)[0] // 2 >= radius # capped at radius of 112
+    #             h, w = np.shape(im)[:2]
+    #             start_y = (h - radius * 2) // 2
+    #             start_x = (w - radius * 2) // 2
+    #             center_crop = im[start_y : start_y + radius * 2, start_x : start_x + radius * 2]
+    #             cv2.imwrite(f"patches/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}.jpg", center_crop)
 
-    # #stores each expression row
-    # for source in [path for path in  Path(expression_dir).iterdir()]: 
-    #     print(source)
-    #     adata = ad.read_h5ad(source).to_df()[gene_selection]
-    #     # genes = adata.columns
-    #     # print(*genes, sep="\n")
-    #     for row in adata.itertuples(index = True):
-    #         x, y = row[0].split("x")
-    #         store_expression(row[1:], f"expressions/{storage_dir}/{source}_x{x}_y{y}_r{radius}")
+    #stores each expression row
+    for source in [path for path in  Path(expression_dir).iterdir()]:
+        print(source)
+        adata = ad.read_h5ad(source).to_df()#[gene_selection]
+        total = adata.sum(axis = 1).replace(0, 1)
+        adata = adata[gene_selection]
+        adata = np.log2(adata.div(total, axis=0) * 1e4 + 1)
+        print(adata)
+        # genes = adata.columns
+        # print(*genes, sep="\n")
+        # for row in adata.itertuples(index = True):
+        #     x, y = row[0].split("x")
+        #     store_expression(row[1:], f"expressions/{storage_dir}/{source.stem}_x{x}_y{y}_r{radius}")
 
 def get_dataset_paths():
     with open("data_format.json", mode="r", encoding="utf-8") as file:
         data = json.load(file)
     return data
 
-call_procedure = {"annoying" : yet_to_define, "split" : store_dataset_reg}
+call_procedure = {"annoying" : yet_to_define, "split" : lambda *x: x}
 
-datasetpaths = [get_dataset_paths()[0]]
+datasetpaths = get_dataset_paths()
 for dataset in datasetpaths:
     print(dataset)
-    call_procedure.get(dataset.get("method"))(dataset.get("image_dir"), dataset.get("count_dir"), dataset.get("coor_dir"), dataset.get("storage_dir"), 50, ["KLHL17", "NOC2L"])
+    call_procedure.get(dataset.get("method"))(dataset.get("image_dir"), dataset.get("count_dir"), dataset.get("coor_dir"), dataset.get("storage_dir"), 50, ["ENAH", "KRT8"])
 
+#NOSTRIN
+# ENAH
+# KRT8
+# CCDC80
+# G0S2
+# ITGB1
+# CD14
+# TRBC1
+# RGS5
+# SNAI1
+# IL17A
+# MYH11
 # print(datasetpaths[0])
 # test_json = [{
 #     "storage_dir" : "her2st",

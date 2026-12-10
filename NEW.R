@@ -15,7 +15,7 @@ batch_size = 32L
 test_size = 0.2
 validation_size = 0.1
 
-patch_pixel_radius = 50
+patch_pixel_radius = 56
 interesting_features = c("KLHL17", "NOC2L")
 
 
@@ -111,7 +111,7 @@ active_net = compile(net, optimizer = 'adam', loss = "mean_squared_error", metri
 history = active_net %>% fit(
     train_generator,
     validation_data = val_generator,
-    epochs = 1
+    epochs = 50
 )
 
 # ###if you want to save weights
