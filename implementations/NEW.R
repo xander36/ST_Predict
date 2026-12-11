@@ -55,6 +55,6 @@ residuals = (predictions - test_expression)
 barplot(residuals[, 1])
 barplot(residuals[, 2])
 
-save_model(active_net, "models/newSPLIT.keras")
+save_model(active_net, "models/new.keras")
 
 # avg_test_expression = mean(test_expression)
