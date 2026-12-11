@@ -44,6 +44,10 @@
 #                                                 a replication: other folds, other test halves, other starts
 #   STP_RESULTS_ONLY=1 Rscript ST_Predict_leakage.R
 #                                                 the results again from a saved run (same settings), no training
+#   STP_INPUT_DROPOUT=0.1 STP_STARTS=1 Rscript ST_Predict_leakage.R
+#                                                 another dropout on the encoder features (default 0.2)
+#   STP_HIDDEN_UNITS=1024 STP_STARTS=1 Rscript ST_Predict_leakage.R
+#                                                 another hidden-layer width (default 512)
 # Other settings: STP_TRIPLES (default data/triples_breast), STP_CACHE (cache), STP_RESULTS (results/leakage).
 # Results: <STP_RESULTS>/leakage_<stamp>_*.tsv(.gz) and figures; notes in docs/leakage_experiment.md
 
@@ -75,6 +79,10 @@ smoke = Sys.getenv("STP_SMOKE") == "1"
 seed = as.integer(Sys.getenv("STP_SEED", "0"))      # folds, test halves and random starts
 n_starts = if (smoke) 1 else as.integer(Sys.getenv("STP_STARTS", "3"))
 results_only = Sys.getenv("STP_RESULTS_ONLY") == "1"
+input_dropout = as.numeric(Sys.getenv("STP_INPUT_DROPOUT", "0.2"))   # dropout on the encoder features
+hidden_units = as.integer(Sys.getenv("STP_HIDDEN_UNITS", "512"))      # width of the hidden layer
+run_tag = paste0("", if (seed != 0) paste0("seed", seed, "_"), if (input_dropout != 0.2) paste0("indrop", input_dropout, "_"),
+                 if (hidden_units != 512) paste0("hidden", hidden_units, "_"))
 max_epochs = if (smoke) 2 else 100
 patience = 5
 conditions = c(patient = "patient held out", section = "+ same patient's other sections",
@@ -369,8 +377,8 @@ ceilings = map_dfr(split(which(targets$scored), targets$section_id[targets$score
 build_model = function(n_out = length(genes)) {
   patch = keras_input(shape = n_emb, name = "patch")
   out = patch %>%
-    layer_dropout(rate = 0.2) %>%
-    layer_dense(units = 512, activation = "relu") %>%
+    layer_dropout(rate = input_dropout) %>%
+    layer_dense(units = hidden_units, activation = "relu") %>%
     layer_dropout(rate = 0.5) %>%
     layer_dense(units = n_out)
   keras_model(inputs = patch, outputs = out)
@@ -507,7 +515,7 @@ for (start in seq_len(if (results_only) 0 else n_starts)) {
   predictions[[start]] = pred
 }
 # everything the results need, so they can be recomputed without training again (STP_RESULTS_ONLY=1)
-state_file = file.path(cache_dir, "leakage", paste0(if (smoke) "smoke_" else "", "state", if (seed != 0) paste0("_seed", seed), ".rds"))
+state_file = file.path(cache_dir, "leakage", paste0(if (smoke) "smoke_" else "", "state", if (run_tag != "") paste0("_", sub("_$", "", run_tag)), ".rds"))
 if (results_only) {
   state = readRDS(state_file)
   stopifnot(identical(state$targets$unit_id, targets$unit_id), identical(state$targets$scored, targets$scored))
@@ -654,7 +662,7 @@ print(runs %>% group_by(condition) %>% summarise(models = n(), mean_epochs = mea
 
 # keep the full tables, the first start's predictions, and two figures
 stamp = format(Sys.time(), "%Y%m%d_%H%M%S")
-out = file.path(results_dir, paste0(if (smoke) "smoke_" else "", "leakage_", if (seed != 0) paste0("seed", seed, "_"), stamp))
+out = file.path(results_dir, paste0(if (smoke) "smoke_" else "", "leakage_", run_tag, stamp))
 dir.create(results_dir, recursive = TRUE, showWarnings = FALSE)
 write_tsv(within_section, paste0(out, "_within_section_genes.tsv.gz"))
 write_tsv(within_patient_pooled, paste0(out, "_pooled_patient_genes.tsv.gz"))

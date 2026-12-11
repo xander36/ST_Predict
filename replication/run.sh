@@ -5,7 +5,11 @@
 #        H-optimus-0 encodings of the smoke subset (compared with the published encodings), 2-epoch models
 #   r4   phase 4 at full size with a new seed (other folds, other test halves, other starts), 1 start, on the
 #        published caches
-# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4
+#   r5   phase 4 at full size, seed 0 (the published folds and test halves), 1 start, once per input dropout
+#        (DROPOUTS, default "0 0.1 0.2 0.3"); does the leakage effect depend on that untuned setting?
+#   r6   as r5, at one input dropout (DROPOUT, default 0.2), once per hidden-layer width (WIDTHS, default
+#        "128 256 1024 2048"; 512 is r5's run at the same dropout)
+# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4|r5|r6
 #   STP_RESULTS_ONLY=1 replication/run.sh r4   recomputes r4's results from its saved state
 #   ENGINE=docker (default) or ENGINE=podman (rootless; the GPU is passed in as device files and driver libraries)
 set -euo pipefail
@@ -58,5 +62,27 @@ case "${1:-}" in
       -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" \
       st_predict:leakage Rscript ST_Predict_leakage.R
     ;;
-  *) echo "usage: $0 r1|r23|r4"; exit 1 ;;
+  r5)
+    for d in ${DROPOUTS:-0 0.1 0.2 0.3}; do
+      mkdir -p "$OUT/r5/d$d/cache"
+      run -v "$PWD/cache/targets:$APP/$OUT/r5/d$d/cache/targets:ro" \
+        -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r5/d$d/cache/embeddings/h_optimus_0:ro" \
+        -e STP_SEED=0 -e STP_STARTS=1 -e STP_INPUT_DROPOUT="$d" \
+        -e STP_CACHE="$OUT/r5/d$d/cache" -e STP_RESULTS="$OUT/r5/results" \
+        -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" -e STP_SMOKE="${STP_SMOKE:-}" \
+        st_predict:leakage Rscript ST_Predict_leakage.R
+    done
+    ;;
+  r6)
+    for w in ${WIDTHS:-128 256 1024 2048}; do
+      mkdir -p "$OUT/r6/w$w/cache"
+      run -v "$PWD/cache/targets:$APP/$OUT/r6/w$w/cache/targets:ro" \
+        -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r6/w$w/cache/embeddings/h_optimus_0:ro" \
+        -e STP_SEED=0 -e STP_STARTS=1 -e STP_INPUT_DROPOUT="${DROPOUT:-0.2}" -e STP_HIDDEN_UNITS="$w" \
+        -e STP_CACHE="$OUT/r6/w$w/cache" -e STP_RESULTS="$OUT/r6/results" \
+        -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" -e STP_SMOKE="${STP_SMOKE:-}" \
+        st_predict:leakage Rscript ST_Predict_leakage.R
+    done
+    ;;
+  *) echo "usage: $0 r1|r23|r4|r5|r6"; exit 1 ;;
 esac

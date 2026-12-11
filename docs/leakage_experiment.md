@@ -70,6 +70,7 @@ The pipeline has four phases (see the [README](../README.md)). Only the choice o
 | 2026-12-10 | Smoke test 3 | Passed end to end (all tables and figures written). The numbers are meaningless after 2 epochs. |
 | 2026-12-10 | **Full run** (3 starts × 5 folds × 3 conditions) | Done: 111 models, 10:34–12:15 (about 100 min of training). Log: `run_logs/leakage/full_run.log`. Outputs: `results/leakage/leakage_20261210_121533_*`. The two figures were redrawn afterwards from the saved state (wrapped axis labels only; no numbers changed). |
 | 2026-12-10 | **Replication in Docker** (`docs/replication.md`) | Phase 1 (8 sections), phases 2–3 (smoke size, empty caches) and a seed-1 rerun of the whole experiment. Triplets, targets and encodings are byte-identical. The seed-1 scores are within 0.008 of the published ones. |
+| 2026-12-10/11 | **Head settings check** (R5, R6 in `docs/replication.md`): input dropout 0 / 0.1 / 0.2 / 0.3, width 128 / 256 / 512 / 1024 / 2048, 1 start each | Published 0.2 / 512 kept (no alternative beat it by > 0.002 validation PCC). The leakage gains hold at every setting: section +0.020-0.024, spot +0.040-0.052, 61-63 / 65 patients better with spot leakage. |
 
 ## Results
 

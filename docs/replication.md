@@ -88,8 +88,44 @@ Per gene:
 
 Outputs: `results/replication/r4/results/leakage_seed1_20261210_230013_*`.
 
+## R5 and R6: are the head's untuned settings fine?
+
+The head's input dropout (0.2) and hidden-layer width (512) were never tuned. 0.2 is the usual input-dropout default, and 512 is a widened version of the 128-unit layer of the course CNN the head started from.
+
+- **R5:** input dropout 0, 0.1, 0.2 and 0.3, with width 512.
+- **R6:** width 128, 256, 1024 and 2048, at the dropout chosen in R5.
+- **Every run:** all three conditions, seed 0 (the published folds and test halves), 1 start, published caches. Command: `replication/run.sh r5` / `r6`. Comparison: `replication/compare_settings.R`.
+
+**Decision rule, fixed before any result was seen:**
+- Settings are chosen on **validation PCC**: the stopping fold, which always holds other patients, patient-held-out condition, mean over the 5 folds. Test scores are reported but never decide, since choosing on them would tune on the test set.
+- The published run's validation PCC varied by SD 0.001 across its 3 starts (0.145, 0.144, 0.143). A new value replaces the published one only if it beats it by **more than 0.002**.
+- If the chosen pair differs from 0.2 / 512, the main experiment is rerun with it (3 starts).
+
+**Result: the published settings stand (input dropout 0.2, width 512), so the main experiment was not rerun.** Run overnight 2026-12-10/11 by `data_acquisition/run_logs/replication/night_chain.sh`, which applied the rule above automatically (log of each choice: `night_chain_decisions.txt`).
+
+| Input dropout | Width | Validation PCC (patient) | Test: patient | section | spot | Gain, section | Gain, spot | Gain, spot (Visium) | Patients better with spot leakage |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 512 | 0.1376 | 0.135 | 0.156 | 0.181 | +0.020 | +0.051 | +0.077 | 62/65 |
+| 0.1 | 512 | 0.1434 | 0.138 | 0.161 | 0.185 | +0.022 | +0.051 | +0.073 | 63/65 |
+| **0.2** | **512** | **0.1452** | 0.140 | 0.162 | 0.186 | +0.021 | +0.048 | +0.068 | 63/65 |
+| 0.3 | 512 | 0.1462 | 0.142 | 0.163 | 0.182 | +0.020 | +0.043 | +0.061 | 61/65 |
+| 0.2 | 128 | 0.1470 | 0.141 | 0.163 | 0.179 | +0.022 | +0.040 | +0.056 | 63/65 |
+| 0.2 | 256 | 0.1456 | 0.141 | 0.164 | 0.183 | +0.021 | +0.044 | +0.062 | 63/65 |
+| 0.2 | 1024 | 0.1434 | 0.139 | 0.163 | 0.186 | +0.023 | +0.050 | +0.073 | 63/65 |
+| 0.2 | 2048 | 0.1404 | 0.136 | 0.162 | 0.184 | +0.024 | +0.052 | +0.076 | 62/65 |
+
+Test columns: mean within-section PCC over all test sections. Gains are leaked condition minus patient condition, all computed the same way by `compare_settings.R`. Bold: published settings. One start each, so differences of about 0.001 in validation PCC are within start-to-start noise.
+
+- **Dropout:** 0.3 beat 0.2 by 0.0010 and width 128 beat 512 by 0.0018. Both are under the 0.002 margin, so 0.2 and 512 were kept. Removing input dropout costs about 0.008 validation PCC, so it does useful work. The optimum is flat between 0.2 and 0.3.
+- **Width:** validation PCC falls steadily as the layer widens (0.147 at 128 to 0.140 at 2048), and wider layers stop earlier (29 epochs at 2048 against about 40). With 75,000 training spots, extra capacity overfits rather than helps.
+- **The leakage effect does not depend on these settings.** At all eight settings, section leakage adds 0.020-0.024 and spot leakage 0.040-0.052 test PCC, and 61-63 of 65 patients score higher with spot leakage. The spot gain grows with capacity (+0.040 at width 128, +0.052 at 2048; +0.043 at dropout 0.3, +0.051 at 0): the more freely the head can fit its training spots, the more it profits from overlapping neighbours of the test spots. That is the mechanism the experiment proposes, and the published settings sit in the middle of the range.
+- **Reproducibility:** R5's dropout-0.2 run is the published run's first start redone (same seed); its validation PCC, 0.1452, matches the published 0.145. It was run twice (see the run-name bug below), with identical validation PCC.
+
+Outputs: `results/replication/r5/results/` and `results/replication/r6/results/` (`leakage_[indrop<d>_][hidden<w>_]<stamp>_*`); summary table `results/replication/r5/results/settings_summary.tsv`.
+
 ## Bugs the replication found (fixed)
 
 - **Figures:** the plots were drawn as top-level expressions, so Rscript also tried to print them to `Rplots.pdf` in the working directory. That fails in the container, where the code directory is read-only. The plots are now saved explicitly.
 - **Open-file limit:** step A opens all of a section's spot files at once. Docker's default limit of 1,024 open files is too low, so the containers now run with `--ulimit nofile=65536:65536`.
+- **Run name at default settings (introduced and fixed during R5):** the run-name code built the tag with `paste0()` of optional parts; with every setting at its default it returned `character(0)`, not `""`, and the run crashed when saving, after training. R5's dropout-0.2 run lost its files this way (its log kept every validation PCC) and was rerun after the fix. The bug never reached a commit; the published run used the older naming code and was not affected.
 - **Results without retraining:** `STP_RESULTS_ONLY=1` (new) recomputes the results from a saved run. R4's figures were redrawn this way after the first fix.
