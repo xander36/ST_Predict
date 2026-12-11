@@ -16,3 +16,8 @@ model.weights.h5
 patches/
 expressions/
 models/
+breast_h_optimus_0_20261209/.Rhistory
+breast_h_optimus_0_20261209/encodings.npy
+breast_h_optimus_0_20261209/expression_log1p_cp10k.csv.gz
+breast_h_optimus_0_20261209/genes.txt
+breast_h_optimus_0_20261209/spots.csv.gz
