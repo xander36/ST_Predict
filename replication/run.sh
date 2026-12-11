@@ -12,8 +12,10 @@
 #   r7   the whole experiment (3 starts, seed 0) at input dropout 0.2, once per narrow width (WIDTHS, default
 #        "64 0 32"; 0 = no hidden layer, a linear head); r6's validation PCC rose as the layer narrowed, so the
 #        narrow end is checked on 3 starts
+#   r8   the whole experiment at the chosen settings (input dropout 0.2, width 64, the defaults) with a fresh seed
+#        (seed 1: other folds, test halves and starts), 3 starts; width 64 was chosen on seed 0's validation folds
 # r23, r4 and r5 pin the hidden width to 512, the default when they were run (the default is now 64, from r7).
-# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4|r5|r6|r7
+# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4|r5|r6|r7|r8
 #   STP_RESULTS_ONLY=1 replication/run.sh r4   recomputes r4's results from its saved state
 #   ENGINE=docker (default) or ENGINE=podman (rootless; the GPU is passed in as device files and driver libraries)
 set -euo pipefail
@@ -99,5 +101,14 @@ case "${1:-}" in
         st_predict:leakage Rscript ST_Predict_leakage.R
     done
     ;;
-  *) echo "usage: $0 r1|r23|r4|r5|r6|r7"; exit 1 ;;
+  r8)
+    mkdir -p "$OUT/r8/cache"
+    run -v "$PWD/cache/targets:$APP/$OUT/r8/cache/targets:ro" \
+      -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r8/cache/embeddings/h_optimus_0:ro" \
+      -e STP_SEED=1 -e STP_STARTS=3 -e STP_INPUT_DROPOUT=0.2 -e STP_HIDDEN_UNITS=64 \
+      -e STP_CACHE="$OUT/r8/cache" -e STP_RESULTS="$OUT/r8/results" \
+      -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" -e STP_SMOKE="${STP_SMOKE:-}" \
+      st_predict:leakage Rscript ST_Predict_leakage.R
+    ;;
+  *) echo "usage: $0 r1|r23|r4|r5|r6|r7|r8"; exit 1 ;;
 esac

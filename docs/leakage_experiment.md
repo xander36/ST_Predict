@@ -72,6 +72,7 @@ The pipeline has four phases (see the [README](../README.md)). Only the choice o
 | 2026-12-10 | **Replication in Docker** (`docs/replication.md`) | Phase 1 (8 sections), phases 2–3 (smoke size, empty caches) and a seed-1 rerun of the whole experiment. Triplets, targets and encodings are byte-identical. The seed-1 scores are within 0.008 of the published ones. |
 | 2026-12-10/11 | **Head settings check** (R5, R6 in `docs/replication.md`): input dropout 0 / 0.1 / 0.2 / 0.3, width 128 / 256 / 512 / 1024 / 2048, 1 start each | Published 0.2 / 512 kept (no alternative beat it by > 0.002 validation PCC). The leakage gains hold at every setting: section +0.020-0.024, spot +0.040-0.052, 61-63 / 65 patients better with spot leakage. |
 | 2026-12-11 | **Narrow heads, 3 starts** (R7 in `docs/replication.md`): width 64, width 0 (linear head), width 32 (stopped at 35 / 111 models) | Width 64 beat 512 by 0.0038 validation PCC (13 / 15 models higher) and became the default. Its run, `leakage_hidden64_20261211_162805`, is now the main result (copied to `results/leakage/`; state `cache/leakage/state_hidden64.rds`). The linear head is worse (0.131) but gains as much from leakage. Width 32 was level with 64 on its first start and was stopped. |
+| 2026-12-11 | **Fresh seed at the chosen settings** (R8 in `docs/replication.md`): seed 1, width 64, 3 starts | Reproduces the main run: scores within 0.003, leakage gains within 0.002 (section +0.019, spot +0.037, 63 / 65 patients better with spot leakage). |
 
 ## Results
 

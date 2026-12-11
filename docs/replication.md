@@ -143,6 +143,25 @@ R6's validation PCC rose steadily as the layer narrowed (2048 → 128), and widt
 
 Outputs: `results/replication/r7/results/` (`leakage_hidden0_*`, `leakage_hidden64_*`). Run logs and every choice: `data_acquisition/run_logs/replication/r7_*.log`, `r7_decisions.txt`.
 
+## R8: the chosen settings with a fresh seed
+
+Width 64 was chosen on seed 0's validation folds, so the whole experiment was rerun at the chosen settings (input dropout 0.2, width 64, 3 starts, all three conditions, cached H-optimus-0 encodings) with seed 1: other patient folds, other test halves, other starts. Command: `replication/run.sh r8`. Output: `results/replication/r8/results/leakage_seed1_hidden64_20261211_205446_*`.
+
+| | Seed 0 (main) | Seed 1 |
+|---|---|---|
+| Validation PCC, patient condition (15 models) | 0.1478 | 0.1478 |
+| Within-section PCC, patient / section / spot (both technologies) | 0.141 / 0.163 / 0.178 | 0.144 / 0.164 / 0.179 |
+| Visium | 0.171 / 0.195 / 0.231 | 0.173 / 0.196 / 0.232 |
+| Legacy ST | 0.127 / 0.148 / 0.154 | 0.130 / 0.148 / 0.154 |
+| Pooled over the test set | 0.199 / 0.261 / 0.308 | 0.202 / 0.259 / 0.308 |
+| Section vs patient (patients better; difference, 95% CI) | 52/53; +0.021 (0.017-0.025) | 51/53; +0.019 (0.016-0.023) |
+| Spot vs patient | 64/65; +0.038 (0.032-0.044) | 63/65; +0.037 (0.031-0.043) |
+| Spot vs section | 49/53; +0.019 (0.014-0.024) | 48/53; +0.019 (0.014-0.024) |
+| Visium, spot vs patient | 34/34; +0.052 | 34/34; +0.051 |
+| Legacy ST, spot vs section | 26/30; +0.005 | 25/30; +0.005 |
+
+Every score is within 0.003 of seed 0 and every leakage gain within 0.002, with all Wilcoxon p below 2e-6. The result does not depend on the folds, test halves or starts that width 64 was chosen on.
+
 ## Bugs the replication found (fixed)
 
 - **Figures:** the plots were drawn as top-level expressions, so Rscript also tried to print them to `Rplots.pdf` in the working directory. That fails in the container, where the code directory is read-only. The plots are now saved explicitly.
