@@ -1,0 +1,9 @@
+[   
+    {
+        "storage_dir": "her2st",
+        "method": "split",
+        "image_dir": "data/her2st/images/images/HE",
+        "count_dir": "data/her2st/count-matrices/count-matrices",
+        "coor_dir": "data/her2st/spot-selections"
+    }
+]

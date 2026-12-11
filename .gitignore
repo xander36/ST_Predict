@@ -11,3 +11,8 @@ examples/
 *.zip
 results/
 .vscode/
+# collaborator's pipeline outputs
+model.weights.h5
+patches/
+expressions/
+models/
