@@ -14,6 +14,24 @@ gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
 
 train_idx, test_idx = next(gss.split(spots, groups=spots["patient"]))
 
+# =============================================================================
+# EDIT: PER-TECHNOLOGY NORMALISATION
+# Visium and legacy ST sit at different expression levels, so without this
+# the model can score well just by telling the two technologies apart.
+# Standardise each gene to mean 0 / SD 1 separately within each technology,
+# using the mean and SD of the TRAINING spots only (test spots never feed the
+# statistics, so nothing leaks).
+# =============================================================================
+tech = spots["technology"].to_numpy()
+for t in np.unique(tech):
+    train_t = train_idx[tech[train_idx] == t]
+    mu = Y.iloc[train_t].mean()
+    sd = Y.iloc[train_t].std().replace(0, 1)
+    Y.loc[tech == t] = (Y.loc[tech == t] - mu) / sd
+# =============================================================================
+# END EDIT
+# =============================================================================
+
 train_Y = Y.iloc[train_idx]
 test_Y = Y.iloc[test_idx]
 

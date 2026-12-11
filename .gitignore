@@ -1,4 +1,17 @@
 data/
+cache/
+run_logs/
+.venv/
+__pycache__/
+*.py[cod]
+# data-acquisition work (crosswalks, manifests, fetch scripts, notes)
+data_acquisition/
+# course code examples
+examples/
+*.zip
+results/
+.vscode/
+# collaborator's pipeline outputs
 model.weights.h5
 patches/
 expressions/

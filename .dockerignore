@@ -1,0 +1,7 @@
+# only the code goes into the image; data, caches and results are mounted at run time
+*
+!environment.yml
+!metadata
+!scripts
+!ST_Predict_leakage.R
+scripts/__pycache__
