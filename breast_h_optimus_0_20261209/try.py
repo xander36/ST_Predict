@@ -10,6 +10,13 @@ X = np.load("breast_h_optimus_0_20261209/encodings.npy")
 Y = pd.read_csv("breast_h_optimus_0_20261209/expression_log1p_cp10k.csv.gz", index_col="unit_id")
 spots = pd.read_csv("breast_h_optimus_0_20261209/spots.csv.gz")
 
+visium_idx = (spots["technology"] == "Visium").to_numpy()
+
+X = X[visium_idx]
+Y = Y[visium_idx]
+
+spots = spots[spots["technology"] == "Visium"]
+
 gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
 
 train_idx, test_idx = next(gss.split(spots, groups=spots["patient"]))
@@ -74,3 +81,5 @@ pearson_cell = pd.DataFrame({
 }).sort_values(by="pearson", ascending=False)
 
 print("RMSE RF:", root_mean_squared_error(test_Y, y_pred))
+
+residuals = test_Y - y_pred
