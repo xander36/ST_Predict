@@ -1,0 +1,62 @@
+#!/bin/bash
+# Replication study (docs/replication.md): the pipeline re-run in the container and checked against the published run.
+#   r1   phase 1 from the raw downloads for 8 sections (2 per source); compared with data/triples_breast file by file
+#   r23  phases 2-4 at smoke size with empty caches: step A from the triplets (compared with the published targets),
+#        H-optimus-0 encodings of the smoke subset (compared with the published encodings), 2-epoch models
+#   r4   phase 4 at full size with a new seed (other folds, other test halves, other starts), 1 start, on the
+#        published caches
+# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4
+#   STP_RESULTS_ONLY=1 replication/run.sh r4   recomputes r4's results from its saved state
+#   ENGINE=docker (default) or ENGINE=podman (rootless; the GPU is passed in as device files and driver libraries)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ENGINE=${ENGINE:-docker}
+OUT=results/replication
+APP=/opt/st_predict
+mkdir -p "$OUT"
+
+if [ "$ENGINE" = docker ]; then
+  GPU=(--gpus all --user "$(id -u):$(id -g)" -e HOME=/tmp)   # files on the host stay yours
+else
+  GPU=()
+  for d in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools; do GPU+=(--device "$d"); done
+  for lib in libcuda.so.1 libnvidia-ml.so.1 libnvidia-ptxjitcompiler.so.1 libnvidia-nvvm.so.4; do
+    path=$(ldconfig -p | awk -v l="$lib" '$1 == l && /x86-64/ {print $NF; exit}')
+    [ -n "$path" ] && GPU+=(-v "$(readlink -f "$path"):/usr/lib/x86_64-linux-gnu/$lib:ro")
+  done
+fi
+run() {
+  "$ENGINE" run --rm "${GPU[@]}" --shm-size 8g --ulimit nofile=65536:65536 \
+    -v "$PWD/data/triples_breast:$APP/data/triples_breast:ro" \
+    -v "$(readlink -f data/raw/hest):$APP/data/raw/hest:ro" \
+    -v "$(readlink -f data/raw/GSE210616):$APP/data/raw/GSE210616:ro" \
+    -v "$(readlink -f data/raw/GSE213688):$APP/data/raw/GSE213688:ro" \
+    -v "$(readlink -f data/raw/zenodo_20727406):$APP/data/raw/zenodo_20727406:ro" \
+    -v "$PWD/cache:$APP/cache_published:ro" \
+    -v "$PWD/replication:$APP/replication:ro" \
+    -v "$PWD/$OUT:$APP/$OUT" \
+    -v "$HOME/.cache/huggingface:/hf:ro" \
+    "$@"
+}
+
+case "${1:-}" in
+  r1)
+    run st_predict:leakage python scripts/build_breast_triples.py --raw data/raw --work "$OUT/r1/work" \
+      --out "$OUT/r1/triples" --sections SPA100,SPA119,TENX13,NCBI776,GSM6433585,GSM6433627,GSM6592048,GSM6592061
+    run st_predict:leakage python replication/compare_triplets.py data/triples_breast "$OUT/r1/triples" "$OUT/r1_comparison.tsv"
+    ;;
+  r23)
+    run -e STP_SMOKE=1 -e STP_CACHE="$OUT/r23/cache" -e STP_RESULTS="$OUT/r23/results" \
+      st_predict:leakage Rscript ST_Predict_leakage.R
+    run st_predict:leakage Rscript replication/compare_caches.R cache_published "$OUT/r23/cache" "$OUT/r23_comparison"
+    ;;
+  r4)
+    mkdir -p "$OUT/r4/cache"
+    run -v "$PWD/cache/targets:$APP/$OUT/r4/cache/targets:ro" \
+      -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r4/cache/embeddings/h_optimus_0:ro" \
+      -e STP_SEED=1 -e STP_STARTS=1 -e STP_CACHE="$OUT/r4/cache" -e STP_RESULTS="$OUT/r4/results" \
+      -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" \
+      st_predict:leakage Rscript ST_Predict_leakage.R
+    ;;
+  *) echo "usage: $0 r1|r23|r4"; exit 1 ;;
+esac
