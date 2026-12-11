@@ -50,7 +50,9 @@ pearson_genes = pd.DataFrame({
 r_cell, p_cell = pearsonr(test_Y, y_pred, axis = 1)
 
 pearson_cell = pd.DataFrame({
-    "genes" : test_Y.index,
+    "cells" : test_Y.index,
     "pearson" : r_cell,
     "p-val" : p_cell
 }).sort_values(by="pearson", ascending=False)
+
+print("RMSE RF:", root_mean_squared_error(test_Y, y_pred))
