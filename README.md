@@ -18,7 +18,7 @@ Design and run log: [docs/leakage_experiment.md](docs/leakage_experiment.md). Re
 | 1 | One triplet per spot: `<barcode>.png` (224 px H&E patch, 112 µm), `.csv` (raw counts), `.txt` (metadata), in `data/triples_breast/` | `scripts/build_breast_triples.py`, using `scripts/triplets.py` and `scripts/coutant.py` |
 | 2 | Target genes and step A (log1p counts per 10k), cached in `cache/targets/`. Step B (per-technology scaling on the training spots) runs inside every model. | `ST_Predict_leakage.R` |
 | 3 | H-optimus-0 encodings (frozen), cached in `cache/embeddings/h_optimus_0/` | `ST_Predict_leakage.R` |
-| 4 | Keras head (dropout → dense 512 → dropout → 258 linear outputs), 3 conditions × 5 folds × 3 random starts, then the scores | `ST_Predict_leakage.R` |
+| 4 | Keras head (dropout → dense 64 → dropout → 258 linear outputs), 3 conditions × 5 folds × 3 random starts, then the scores | `ST_Predict_leakage.R` |
 
 The cohort is breast cancer only. 165 sections pass the gene-panel filter:
 

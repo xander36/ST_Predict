@@ -13,7 +13,7 @@
 #     *training* spots of its technology) in every model
 #   3 encoder: H-optimus-0 (Bioptimus, ViT-g/14), frozen; each patch is encoded once (the CLS token, 1536
 #     numbers) and cached in cache/embeddings/h_optimus_0
-#   4 keras model: one patch's encoding in, the 258-gene vector out (dropout 0.2, dense 512, dropout 0.5,
+#   4 keras model: one patch's encoding in, the 258-gene vector out (dropout 0.2, dense 64, dropout 0.5,
 #     linear); one section per batch, MSE + (1 - r), stop on validation PCC
 #
 # Design. Only sections whose patient is known are tested (158 sections, 65 patients): if a section without a
@@ -47,7 +47,8 @@
 #   STP_INPUT_DROPOUT=0.1 STP_STARTS=1 Rscript ST_Predict_leakage.R
 #                                                 another dropout on the encoder features (default 0.2)
 #   STP_HIDDEN_UNITS=1024 STP_STARTS=1 Rscript ST_Predict_leakage.R
-#                                                 another hidden-layer width (default 512)
+#                                                 another hidden-layer width (default 64; 0 = no hidden layer:
+#                                                 the dropped-out encoding straight to the 258 linear outputs)
 # Other settings: STP_TRIPLES (default data/triples_breast), STP_CACHE (cache), STP_RESULTS (results/leakage).
 # Results: <STP_RESULTS>/leakage_<stamp>_*.tsv(.gz) and figures; notes in docs/leakage_experiment.md
 
@@ -80,7 +81,9 @@ seed = as.integer(Sys.getenv("STP_SEED", "0"))      # folds, test halves and ran
 n_starts = if (smoke) 1 else as.integer(Sys.getenv("STP_STARTS", "3"))
 results_only = Sys.getenv("STP_RESULTS_ONLY") == "1"
 input_dropout = as.numeric(Sys.getenv("STP_INPUT_DROPOUT", "0.2"))   # dropout on the encoder features
-hidden_units = as.integer(Sys.getenv("STP_HIDDEN_UNITS", "512"))      # width of the hidden layer
+hidden_units = as.integer(Sys.getenv("STP_HIDDEN_UNITS", "64"))       # width of the hidden layer (512 until
+#   2026-12-11; 64 validated best on 3 starts, docs/replication.md R7)
+# run names: a width other than 512 (the first default) is in the name, so older names keep their meaning
 run_tag = paste0("", if (seed != 0) paste0("seed", seed, "_"), if (input_dropout != 0.2) paste0("indrop", input_dropout, "_"),
                  if (hidden_units != 512) paste0("hidden", hidden_units, "_"))
 max_epochs = if (smoke) 2 else 100
@@ -376,11 +379,13 @@ ceilings = map_dfr(split(which(targets$scored), targets$section_id[targets$score
 
 build_model = function(n_out = length(genes)) {
   patch = keras_input(shape = n_emb, name = "patch")
-  out = patch %>%
-    layer_dropout(rate = input_dropout) %>%
-    layer_dense(units = hidden_units, activation = "relu") %>%
-    layer_dropout(rate = 0.5) %>%
-    layer_dense(units = n_out)
+  out = patch %>% layer_dropout(rate = input_dropout)
+  if (hidden_units > 0) {   # STP_HIDDEN_UNITS=0: a linear head, no hidden layer
+    out = out %>%
+      layer_dense(units = hidden_units, activation = "relu") %>%
+      layer_dropout(rate = 0.5)
+  }
+  out = out %>% layer_dense(units = n_out)
   keras_model(inputs = patch, outputs = out)
 }
 

@@ -22,7 +22,7 @@ The pipeline has four phases (see the [README](../README.md)). Only the choice o
 | 1 Triplets | The breast cohort's PNG / CSV / TXT files |
 | 2 Preprocessing | 258 target genes, chosen on expression alone over all 165 breast sections. Step A: log1p counts per 10k over the shared genes. Step B: scaling per technology, using each model's own training spots. |
 | 3 Encoder | H-optimus-0, frozen; cached encodings |
-| 4 Keras model | Version 3: dropout 0.2 → dense 512 → dropout 0.5 → 258 linear outputs; one section per batch; loss MSE + (1 − r); stop on validation PCC (patience 5) |
+| 4 Keras model | Version 3, narrowed: dropout 0.2 → dense 64 → dropout 0.5 → 258 linear outputs (dense 512 in the first run); one section per batch; loss MSE + (1 − r); stop on validation PCC (patience 5) |
 
 **Data:** only sections whose patient is known.
 - 158 sections, 65 patients, about 125k spots: Visium 58 sections / 34 patients, legacy ST 100 / 31.
@@ -71,32 +71,49 @@ The pipeline has four phases (see the [README](../README.md)). Only the choice o
 | 2026-12-10 | **Full run** (3 starts × 5 folds × 3 conditions) | Done: 111 models, 10:34–12:15 (about 100 min of training). Log: `run_logs/leakage/full_run.log`. Outputs: `results/leakage/leakage_20261210_121533_*`. The two figures were redrawn afterwards from the saved state (wrapped axis labels only; no numbers changed). |
 | 2026-12-10 | **Replication in Docker** (`docs/replication.md`) | Phase 1 (8 sections), phases 2–3 (smoke size, empty caches) and a seed-1 rerun of the whole experiment. Triplets, targets and encodings are byte-identical. The seed-1 scores are within 0.008 of the published ones. |
 | 2026-12-10/11 | **Head settings check** (R5, R6 in `docs/replication.md`): input dropout 0 / 0.1 / 0.2 / 0.3, width 128 / 256 / 512 / 1024 / 2048, 1 start each | Published 0.2 / 512 kept (no alternative beat it by > 0.002 validation PCC). The leakage gains hold at every setting: section +0.020-0.024, spot +0.040-0.052, 61-63 / 65 patients better with spot leakage. |
+| 2026-12-11 | **Narrow heads, 3 starts** (R7 in `docs/replication.md`): width 64, width 0 (linear head), width 32 (stopped at 35 / 111 models) | Width 64 beat 512 by 0.0038 validation PCC (13 / 15 models higher) and became the default. Its run, `leakage_hidden64_20261211_162805`, is now the main result (copied to `results/leakage/`; state `cache/leakage/state_hidden64.rds`). The linear head is worse (0.131) but gains as much from leakage. Width 32 was level with 64 on its first start and was stopped. |
 
 ## Results
 
-Run `leakage_20261210_121533`. All scores are averages over the 3 starts.
+Run `leakage_hidden64_20261211_162805` (hidden width 64; see below). All scores are averages over the 3 starts.
 
 **The hypothesis holds.** The test spots and training-set size were identical in every condition. Even so, letting the test patient into training raised every score, and the leakier the split, the larger the rise.
+
+**Which head.** The first full run used width 512 (`leakage_20261210_121533`). Width and input dropout had never been tuned, so they were checked afterwards on validation PCC only ([replication.md](replication.md), R5-R7). Width 64 beat 512 by 0.0038 validation PCC over all 15 patient-condition models (13 of 15 higher), so it became the default and this run, which uses the same folds, test halves and starts, is now the main result. The conclusions are the same at width 512 (its numbers are given in brackets below where they matter).
 
 ### Headline: mean within-section PCC (patients with 2+ sections)
 
 | Technology | patient | section | spot |
 |---|---|---|---|
-| Visium (47 sections) | 0.167 | 0.194 (+16%) | 0.244 (+46%) |
-| Legacy ST (99 sections) | 0.125 | 0.150 (+20%) | 0.156 (+25%) |
-| Both | 0.139 | 0.164 (+18%) | 0.185 (+33%) |
+| Visium (47 sections) | 0.171 | 0.195 (+14%) | 0.231 (+35%) |
+| Legacy ST (99 sections) | 0.127 | 0.148 (+16%) | 0.154 (+21%) |
+| Both | 0.141 | 0.163 (+15%) | 0.178 (+26%) |
+
+Width 512: Both 0.139 / 0.164 / 0.185.
 
 ### Paired by patient (mean over each patient's scored sections)
 
 | Comparison | Patients better / total | Difference (95% CI) | Wilcoxon p |
 |---|---|---|---|
-| section vs patient | 51 / 53 | +0.024 (0.020–0.028) | 5e-10 |
-| spot vs patient | 62 / 65 | +0.048 (0.041–0.055) | 4e-12 |
-| spot vs section | 48 / 53 | +0.025 (0.019–0.033) | 6e-9 |
-| Visium, spot vs patient | 34 / 34 | +0.067 (0.059–0.076) | 1e-10 |
-| ST, spot vs section | 25 / 30 | +0.006 (0.003–0.009) | 1e-4 |
+| section vs patient | 52 / 53 | +0.021 (0.017–0.025) | 3e-10 |
+| spot vs patient | 64 / 65 | +0.038 (0.032–0.044) | 3e-12 |
+| spot vs section | 49 / 53 | +0.019 (0.014–0.024) | 4e-9 |
+| Visium, spot vs patient | 34 / 34 | +0.052 (0.045–0.058) | 1e-10 |
+| ST, spot vs section | 26 / 30 | +0.005 (0.003–0.008) | 5e-5 |
 
-The comparisons table (`_comparisons.tsv`) has the per-technology rows and the pooled-within-patient rows. See `_patients.png`.
+Width 512: section vs patient +0.024 (51 / 53), spot vs patient +0.048 (62 / 65). The comparisons table (`_comparisons.tsv`) has the per-technology rows and the pooled-within-patient rows. See `_patients.png`.
+
+### The leak does not depend on the head
+
+The same experiment with other heads (3 starts each, `docs/replication.md` R7): the gains from leakage barely change, even for a purely linear head.
+
+| Head | Validation PCC | Test PCC, patient | Gain, section | Gain, spot | Patients better with spot leakage |
+|---|---|---|---|---|---|
+| Linear (no hidden layer) | 0.131 | 0.126 | +0.021 | +0.040 | 63 / 65 |
+| Width 64 (main) | 0.148 | 0.141 | +0.021 | +0.038 | 64 / 65 |
+| Width 512 (first run) | 0.144 | 0.139 | +0.024 | +0.048 | 62 / 65 |
+
+A linear map from the frozen encodings gains as much as the deeper heads, so most of the leak is not memorisation by a flexible head. The encodings carry enough about each section (stain, batch, patient state) for any model trained on that section's spots to learn its expression levels. Extra capacity adds a little: the spot gain is largest at width 512, and it grows with width in R6 (+0.040 at 128 to +0.052 at 2048, 1 start each).
 
 ### The metric matters as much as the split
 
@@ -104,16 +121,17 @@ The same models and test spots, scored three ways (patients with 2+ sections):
 
 | Score | patient | section | spot |
 |---|---|---|---|
-| Within section (ours) | 0.139 | 0.164 | 0.185 |
-| Pooled within patient | 0.147 | 0.155 | 0.205 |
-| Pooled over the test set (per fold × technology) | 0.206 | 0.303 | 0.371 |
+| Within section (ours) | 0.141 | 0.163 | 0.178 |
+| Pooled within patient | 0.149 | 0.158 | 0.195 |
+| Pooled over the test set (per fold × technology) | 0.199 | 0.261 | 0.308 |
 
 - Pooling over the whole test set rewards getting differences *between* sections and patients right. It is also where leakage pays most:
-  - the leakiest split plus the most generous metric scores 0.371;
-  - the honest pairing scores 0.139, 2.7 times lower, for the same encoder and head.
-- Visium pooled over the test set: 0.220 → 0.318 → 0.425.
-- Genes with mean within-section PCC above 0.3 on Visium: 18 (patient) → 28 (section) → 54 (spot).
-  - Above 0.5: 0 → 2 → 4.
+  - the leakiest split plus the most generous metric scores 0.308;
+  - the honest pairing scores 0.141, 2.2 times lower, for the same encoder and head.
+  - (Width 512: 0.371 against 0.139, 2.7 times.)
+- Visium pooled over the test set: 0.217 → 0.283 → 0.361.
+- Genes with mean within-section PCC above 0.3 on Visium: 21 (patient) → 28 (section) → 47 (spot).
+  - Above 0.5: 0 → 2 → 3.
   - These counts are the kind of headline some papers report.
 
 ### Which genes the leak helps
@@ -123,19 +141,20 @@ The same models and test spots, scored three ways (patients with 2+ sections):
 
   | Technology | section raise | spot raise |
   |---|---|---|
-  | Visium | 0.38 | 0.50 |
-  | ST | 0.16 | 0.15 |
+  | Visium | 0.31 | 0.41 |
+  | ST | 0.15 | 0.15 |
 
 - The most-raised genes are patient-state genes:
-  - complement / macrophage: C1QA, C1QB, C3, CD74;
+  - complement / macrophage: C1QA, C1QB, CD74, LAPTM5;
   - interferon: IFITM3, IFI27;
-  - stress / stroma: HSPB1, MGP, TIMP1, NNMT, MT2A.
-  - Several roughly double. For example, Visium MGP: 0.077 → 0.154 (section) → 0.235 (spot).
+  - stress / stroma: HSPB1, MGP, TIMP1, CLU, S100A6;
+  - antigen presentation: B2M.
+  - Several roughly double. For example, Visium MGP: 0.064 → 0.131 (section) → 0.181 (spot).
 - Markers on Visium (patient → spot):
-  - CD68 0.13 → 0.23
-  - PTPRC 0.14 → 0.20
-  - GATA3 0.08 → 0.14
-  - ERBB2 0.15 → 0.19
+  - CD68 0.13 → 0.21
+  - PTPRC 0.14 → 0.19
+  - GATA3 0.09 → 0.13
+  - ERBB2 0.16 → 0.20
 - Interpretation: a leaky model partly learns "which patient is this, and what is that patient's level of gene X", not only "what does this tissue look like". See `_genes.png`.
 
 ### Visium vs legacy ST

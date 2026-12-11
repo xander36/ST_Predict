@@ -9,7 +9,11 @@
 #        (DROPOUTS, default "0 0.1 0.2 0.3"); does the leakage effect depend on that untuned setting?
 #   r6   as r5, at one input dropout (DROPOUT, default 0.2), once per hidden-layer width (WIDTHS, default
 #        "128 256 1024 2048"; 512 is r5's run at the same dropout)
-# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4|r5|r6
+#   r7   the whole experiment (3 starts, seed 0) at input dropout 0.2, once per narrow width (WIDTHS, default
+#        "64 0 32"; 0 = no hidden layer, a linear head); r6's validation PCC rose as the layer narrowed, so the
+#        narrow end is checked on 3 starts
+# r23, r4 and r5 pin the hidden width to 512, the default when they were run (the default is now 64, from r7).
+# Usage (repo root, image built as st_predict:leakage):  replication/run.sh r1|r23|r4|r5|r6|r7
 #   STP_RESULTS_ONLY=1 replication/run.sh r4   recomputes r4's results from its saved state
 #   ENGINE=docker (default) or ENGINE=podman (rootless; the GPU is passed in as device files and driver libraries)
 set -euo pipefail
@@ -50,7 +54,7 @@ case "${1:-}" in
     run st_predict:leakage python replication/compare_triplets.py data/triples_breast "$OUT/r1/triples" "$OUT/r1_comparison.tsv"
     ;;
   r23)
-    run -e STP_SMOKE=1 -e STP_CACHE="$OUT/r23/cache" -e STP_RESULTS="$OUT/r23/results" \
+    run -e STP_SMOKE=1 -e STP_HIDDEN_UNITS=512 -e STP_CACHE="$OUT/r23/cache" -e STP_RESULTS="$OUT/r23/results" \
       st_predict:leakage Rscript ST_Predict_leakage.R
     run st_predict:leakage Rscript replication/compare_caches.R cache_published "$OUT/r23/cache" "$OUT/r23_comparison"
     ;;
@@ -58,7 +62,7 @@ case "${1:-}" in
     mkdir -p "$OUT/r4/cache"
     run -v "$PWD/cache/targets:$APP/$OUT/r4/cache/targets:ro" \
       -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r4/cache/embeddings/h_optimus_0:ro" \
-      -e STP_SEED=1 -e STP_STARTS=1 -e STP_CACHE="$OUT/r4/cache" -e STP_RESULTS="$OUT/r4/results" \
+      -e STP_SEED=1 -e STP_STARTS=1 -e STP_HIDDEN_UNITS=512 -e STP_CACHE="$OUT/r4/cache" -e STP_RESULTS="$OUT/r4/results" \
       -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" \
       st_predict:leakage Rscript ST_Predict_leakage.R
     ;;
@@ -67,7 +71,7 @@ case "${1:-}" in
       mkdir -p "$OUT/r5/d$d/cache"
       run -v "$PWD/cache/targets:$APP/$OUT/r5/d$d/cache/targets:ro" \
         -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r5/d$d/cache/embeddings/h_optimus_0:ro" \
-        -e STP_SEED=0 -e STP_STARTS=1 -e STP_INPUT_DROPOUT="$d" \
+        -e STP_SEED=0 -e STP_STARTS=1 -e STP_INPUT_DROPOUT="$d" -e STP_HIDDEN_UNITS=512 \
         -e STP_CACHE="$OUT/r5/d$d/cache" -e STP_RESULTS="$OUT/r5/results" \
         -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" -e STP_SMOKE="${STP_SMOKE:-}" \
         st_predict:leakage Rscript ST_Predict_leakage.R
@@ -84,5 +88,16 @@ case "${1:-}" in
         st_predict:leakage Rscript ST_Predict_leakage.R
     done
     ;;
-  *) echo "usage: $0 r1|r23|r4|r5|r6"; exit 1 ;;
+  r7)
+    for w in ${WIDTHS:-64 0 32}; do
+      mkdir -p "$OUT/r7/w$w/cache"
+      run -v "$PWD/cache/targets:$APP/$OUT/r7/w$w/cache/targets:ro" \
+        -v "$PWD/cache/embeddings/h_optimus_0:$APP/$OUT/r7/w$w/cache/embeddings/h_optimus_0:ro" \
+        -e STP_SEED=0 -e STP_STARTS=3 -e STP_INPUT_DROPOUT=0.2 -e STP_HIDDEN_UNITS="$w" \
+        -e STP_CACHE="$OUT/r7/w$w/cache" -e STP_RESULTS="$OUT/r7/results" \
+        -e STP_RESULTS_ONLY="${STP_RESULTS_ONLY:-}" -e STP_SMOKE="${STP_SMOKE:-}" \
+        st_predict:leakage Rscript ST_Predict_leakage.R
+    done
+    ;;
+  *) echo "usage: $0 r1|r23|r4|r5|r6|r7"; exit 1 ;;
 esac

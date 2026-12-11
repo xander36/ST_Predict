@@ -101,7 +101,7 @@ The head's input dropout (0.2) and hidden-layer width (512) were never tuned. 0.
 - The published run's validation PCC varied by SD 0.001 across its 3 starts (0.145, 0.144, 0.143). A new value replaces the published one only if it beats it by **more than 0.002**.
 - If the chosen pair differs from 0.2 / 512, the main experiment is rerun with it (3 starts).
 
-**Result: the published settings stand (input dropout 0.2, width 512), so the main experiment was not rerun.** Run overnight 2026-12-10/11 by `data_acquisition/run_logs/replication/night_chain.sh`, which applied the rule above automatically (log of each choice: `night_chain_decisions.txt`).
+**Result: on 1 start each, the published settings stood (input dropout 0.2, width 512).** R7 then overturned the width: see below. Run overnight 2026-12-10/11 by `data_acquisition/run_logs/replication/night_chain.sh`, which applied the rule above automatically (log of each choice: `night_chain_decisions.txt`).
 
 | Input dropout | Width | Validation PCC (patient) | Test: patient | section | spot | Gain, section | Gain, spot | Gain, spot (Visium) | Patients better with spot leakage |
 |---|---|---|---|---|---|---|---|---|---|
@@ -122,6 +122,26 @@ Test columns: mean within-section PCC over all test sections. Gains are leaked c
 - **Reproducibility:** R5's dropout-0.2 run is the published run's first start redone (same seed); its validation PCC, 0.1452, matches the published 0.145. It was run twice (see the run-name bug below), with identical validation PCC.
 
 Outputs: `results/replication/r5/results/` and `results/replication/r6/results/` (`leakage_[indrop<d>_][hidden<w>_]<stamp>_*`); summary table `results/replication/r5/results/settings_summary.tsv`.
+
+## R7: the narrow end, on 3 starts
+
+R6's validation PCC rose steadily as the layer narrowed (2048 → 128), and width 128's lead over 512 (0.0018) fell just short of the margin on a single start. The narrow end was therefore checked properly: the whole experiment (3 starts, seed 0, all three conditions) at input dropout 0.2 and widths 64, 0 and 32. Width 0 means no hidden layer, a linear head: dropout 0.2 → 258 linear outputs, with the same loss, stopping rule and folds (`STP_HIDDEN_UNITS=0`). Command: `replication/run.sh r7`. Same rule as R5/R6: mean validation PCC over the 15 patient-condition models (5 folds × 3 starts) against the published run's 0.1440, margin 0.002.
+
+| Width | Validation PCC (15 models) | Test: patient | section | spot | Gain, section | Gain, spot | Gain, spot (Visium) | Patients better with spot leakage |
+|---|---|---|---|---|---|---|---|---|
+| 0 (linear) | 0.1314 | 0.126 | 0.147 | 0.164 | +0.021 | +0.040 | +0.057 | 63/65 |
+| 32 | 0.1478 (start 1 only) | | | | | | | |
+| **64** | **0.1477** | 0.141 | 0.163 | 0.178 | +0.021 | +0.038 | +0.052 | 64/65 |
+| 512 (published) | 0.1440 | 0.139 | 0.164 | 0.185 | +0.024 | +0.048 | +0.067 | 62/65 |
+
+- **Width 64 passed:** +0.0038 over the published run, nearly twice the margin. Matched model by model (same fold, same start) it is higher in 13 of 15, ahead in all 3 starts (+0.0028, +0.0032, +0.0053) and all 5 folds (+0.0014 to +0.0052). Its test PCC agrees (0.141 against 0.139), though test scores did not decide.
+- **Width 128 was dropped** (user's call) once 64 had passed. Its container was stopped 37 s into its run.
+- **Width 32 was level with 64** on its first start (0.1478 against 0.1480 on the same 5 models) and was stopped at 35 of 111 models. The optimum is flat between 32 and 64; 64 was kept as the less extreme of the two.
+- **Width 0 (linear) is clearly worse** (0.1314): the hidden layer's nonlinearity is worth about 0.016 validation PCC. Narrow helps, no hidden layer at all does not.
+- **The linear head gains as much from leakage as the others** (+0.021 section, +0.040 spot, 63/65 patients). Most of the leak is therefore not memorisation by a flexible head: the encodings carry enough about each section for any model trained on its spots to learn its expression levels. Capacity adds a little on top (spot gain +0.048 at width 512).
+- **Decision:** width 64 is the new default (`STP_HIDDEN_UNITS`, script header). Its R7 run uses the published folds, test halves and starts, so it is the main experiment at width 64; its outputs were copied to `results/leakage/` and its state linked to `cache/leakage/state_hidden64.rds`, and `docs/leakage_experiment.md` now reports it. `run.sh` pins r23, r4 and r5 to width 512, the default when they ran, so they still reproduce the same runs.
+
+Outputs: `results/replication/r7/results/` (`leakage_hidden0_*`, `leakage_hidden64_*`). Run logs and every choice: `data_acquisition/run_logs/replication/r7_*.log`, `r7_decisions.txt`.
 
 ## Bugs the replication found (fixed)
 
