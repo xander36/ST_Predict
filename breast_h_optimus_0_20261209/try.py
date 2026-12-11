@@ -6,9 +6,9 @@ from sklearn.linear_model import LinearRegression
 from sklearn.metrics import root_mean_squared_error
 from sklearn.model_selection import GroupShuffleSplit
 
-X = np.load("encodings.npy")
-Y = pd.read_csv("expression_log1p_cp10k.csv.gz", index_col="unit_id")
-spots = pd.read_csv("spots.csv.gz")
+X = np.load("breast_h_optimus_0_20261209/encodings.npy")
+Y = pd.read_csv("breast_h_optimus_0_20261209/expression_log1p_cp10k.csv.gz", index_col="unit_id")
+spots = pd.read_csv("breast_h_optimus_0_20261209/spots.csv.gz")
 
 gss = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
 
