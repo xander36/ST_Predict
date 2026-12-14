@@ -20,5 +20,4 @@ RUN Rscript -e 'options(repos = "https://cloud.r-project.org"); \
     library(keras3)'
 
 COPY metadata metadata
-COPY scripts scripts
-COPY ST_Predict_leakage.R .
+COPY 1_get_data.py 2_choose_genes.R 3_encode.R 4_ST_Predict_leakage.R ./

@@ -1,23 +1,13 @@
+# pipeline outputs (written by the four scripts)
 data/
 cache/
-run_logs/
+results/
+# local only
 .venv/
 __pycache__/
 *.py[cod]
-# data-acquisition work (crosswalks, manifests, fetch scripts, notes)
-data_acquisition/
-# course code examples
-examples/
-*.zip
-results/
 .vscode/
-# collaborator's pipeline outputs
-model.weights.h5
-patches/
-expressions/
-models/
-breast_h_optimus_0_20261209/.Rhistory
-breast_h_optimus_0_20261209/encodings.npy
-breast_h_optimus_0_20261209/expression_log1p_cp10k.csv.gz
-breast_h_optimus_0_20261209/genes.txt
-breast_h_optimus_0_20261209/spots.csv.gz
+*.zip
+data_acquisition/
+examples/
+breast_h_optimus_0_20261209/

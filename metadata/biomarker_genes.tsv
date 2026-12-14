@@ -1,0 +1,20 @@
+# Biomarker genes: the cancer genes of the Oncotype DX 21-gene recurrence score, the second gene set the predictions
+# are scored on (the first is all target genes). The model predicts them as well as metadata/target_genes.tsv.
+# Source: Paik S et al. 2004, "A multigene assay to predict recurrence of tamoxifen-treated, node-negative breast
+#   cancer", N Engl J Med 351:2817-2826, https://doi.org/10.1056/NEJMoa041588 (16 cancer genes and 5 reference
+#   genes; checked against sig.oncotypedx of the genefu R package).
+# These are the 12 of the 16 that every cohort section measured. Left out, because some sections did not measure
+#   them: PGR, SCUBE2, GSTM1, CTSV (CTSL2 in the paper).
+gene	group
+MKI67	proliferation
+AURKA	proliferation
+BIRC5	proliferation
+CCNB1	proliferation
+MYBL2	proliferation
+MMP11	invasion
+GRB7	her2
+ERBB2	her2
+ESR1	estrogen
+BCL2	estrogen
+CD68	undefined
+BAG1	undefined
