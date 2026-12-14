@@ -45,8 +45,8 @@ test_Y = Y.iloc[test_idx]
 train_X = X[train_idx]
 test_X = X[test_idx]
 
-train_Y = train_Y["EIF1"]
-test_Y = test_Y["EIF1"]
+train_Y = train_Y
+test_Y = test_Y
 
 # rf_clf = RandomForestRegressor(
 #     n_estimators=100,
@@ -67,13 +67,13 @@ linr = LinearRegression()
 linr.fit(train_X, train_Y)
 y_pred = linr.predict(test_X)
 
-# r, p_value = pearsonr(test_Y, y_pred, axis = 0)
+r, p_value = pearsonr(test_Y, y_pred, axis = 0)
 
-# pearson_genes = pd.DataFrame({
-#     "genes" : ["EIF1"],#Y.columns,
-#     "pearson" : r,
-#     "p-val" : p_value
-# }).sort_values(by="pearson", ascending=False)
+pearson_genes = pd.DataFrame({
+    "genes" : Y.columns,
+    "pearson" : r,
+    "p-val" : p_value
+}).sort_values(by="pearson", ascending=False)
 
 # r_cell, p_cell = pearsonr(test_Y, y_pred, axis = 1)
 
@@ -84,15 +84,15 @@ y_pred = linr.predict(test_X)
 # }).sort_values(by="pearson", ascending=False)
 
 print("RMSE RF:", root_mean_squared_error(test_Y, y_pred))
-
-residuals = test_Y - y_pred
-residuals.sort_values()
-residuals = residuals[0:100]
+print("Mean PCC: ", pearson_genes["pearson"].mean())
+# residuals = test_Y - y_pred
+# residuals.sort_values()
+# residuals = residuals[0:100]
 
 # print(abs(r).mean())
 
-import pandas as pd
-import matplotlib.pyplot as plt
+# import pandas as pd
+# import matplotlib.pyplot as plt
 
-residuals.plot.bar()
-plt.show()
+# residuals.plot.bar()
+# plt.show()
